@@ -194,7 +194,17 @@ export async function landscape(scene) {
           if (j === 3) continue
           for (let l = 1; l <= 5; l++) b.block(V(x + l * 0.17, -1.51, k * 2.07), 0.037, 0.6, 0.037, 0x602718)
         }
-        for (const y of [-1.2, -1.73]) b.block(V(0, y, k * 2.07), 6.42, 0.075, 0.085, 0x8c3624)
+        for (const y of [-1.2, -1.73]) {
+          b.block(V(0, y, k * 2.07), 6.42, 0.075, 0.085, 0x8c3624)
+          b.block(V(k * 3.06, y, 0), 0.085, 0.075, 4.14, 0x8c3624)
+        }
+        for (let j = -11; j <= 11; j++) {
+          const z = j * 0.172
+          if (j % 6 === 0) {
+            b.block(V(k * 3.06, -1.52, z), 0.114, 0.93, 0.114, 0x722916)
+            b.block(V(k * 3.06, -1.055, z), 0.138, 0.063, 0.138, 0xca8a42)
+          } else b.block(V(k * 3.06, -1.51, z), 0.037, 0.6, 0.037, 0x602718)
+        }
       }
     }
     if (i === 6) {
@@ -224,7 +234,7 @@ export async function landscape(scene) {
       0.72 * (1 - fade(t, 11, 20)) + 0.9 * (fade(t, 47, 50) - fade(t, 51, 54)) + 0.91 * fade(t, 150, 161)
     const storm = 0.81 * (fade(t, 123, 132) - fade(t, 146, 155))
     sky.position.copy(camera.position)
-    u.sun.value.set(0.25, 0.52, -1).normalize()
+    u.sun.value.set(0.18, 0.08, -1).normalize()
     u.clock.value = t
     u.dusk.value = dusk
     u.night.value = night

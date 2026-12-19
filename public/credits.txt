@@ -3,8 +3,8 @@
 美术与声音
 卷首、题签、五丁岩面与各段绘景由 OpenAI 图像生成工具创作。
 旁白由火山方舟 Doubao Seed Audio 1.5 生成，按全诗 25 段重新剪辑、对时和混音。
-前后两面山水、六龙日车和画舫由图像生成工具绘制。
-栈道、行人、飞鹤、天灯、雨雾与崩塌使用 Three.js 建模和动画。
+山水绘景、龙首、日车和画舫由图像生成工具绘制。
+龙身、栈道、行人、山鸟、飞鹤、天灯、雨雾与崩塌使用 Three.js 建模和动画。
 绘景的相对深度使用 Depth Anything V2 Small 在本地估算，发布包仅存估算结果。
 https://huggingface.co/onnx-community/depth-anything-v2-small
 
@@ -32,7 +32,10 @@ https://www.solarsystemscope.com/textures/
 https://creativecommons.org/licenses/by/4.0/
 
 字体
-Ma Shan Zheng 的衍生网页字体 Shu Road Brush，增补「嚱、巉、豗、砯」四字，SIL Open Font License 1.1，见 OFL.txt。
+Ma Shan Zheng 的衍生网页字体 Shu Road Brush，增补「嚱、巉、砯」三字，SIL Open Font License 1.1，见 OFL.txt。
 https://github.com/googlefonts/mashanzheng
 
 Three.js 的 MIT 许可见 LICENSE-three.txt。
+
+「豗」采用 LXGW WenKai Medium 的完整手写字形，调整笔重与斜度，SIL Open Font License 1.1，见 OFL-WenKai.txt。
+https://github.com/lxgw/LxgwWenKai

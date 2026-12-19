@@ -1,21 +1,14 @@
 import * as T from 'three'
 import { mountainPass } from './pass.js'
 import { processions } from './processions.js'
+import { horizon, horizonColour } from './horizon.js'
 import { V } from './sets.js'
-const { sin, cos, PI, atan } = Math
+const { sin, cos, PI } = Math
 const ramp = (t, a, b) => T.MathUtils.smoothstep(t, a, b)
 
 // Small joint movements in world space, anchored to the painted subjects.
 // Coordinates here are in the original artwork, before projection.
 const gestures = {
-  moonlight: `
-    vec2 h=(uv-vec2(.259,.866))*vec2(1.,.63);
-    float throat=1.-smoothstep(.018,.058,length(h));
-    float call=smoothstep(.4,.94,sin(clock*3.4));
-    v.y+=throat*(.046*sin(clock*3.4)+.056*call*sin(clock*21.));
-    v.x+=throat*.093*sin(clock*2.7);
-    v.z+=throat*.098*cos(clock*2.7);
-  `,
   gate: `
     float mantle=(1.-smoothstep(.007,.065,length((uv-vec2(.684,.443))*vec2(1.,.55))))*smoothstep(.62,.704,uv.x);
     float banner=smoothstep(.89,.975,uv.x)*smoothstep(.49,.61,uv.y)*(1.-smoothstep(.79,.91,uv.y));
@@ -32,24 +25,17 @@ const gestures = {
     float neck=1.-smoothstep(.018,.116,length(uv-vec2(.687,.68)));
     v.x+=neck*.19*sin(clock*2.1); v.y+=neck*.122*cos(clock*3.3);
   `,
-  birds: `
-    for(int j=0;j<2;j++){
-      vec2 d=uv-mix(vec2(.412,.55),vec2(.512,.608),float(j));
-      float bend=(1.-smoothstep(.02,.053,length(d*vec2(1.,.59))))*smoothstep(-.005,.054,d.y);
-      v.y+=bend*.31*sin(clock*8.+float(j));v.z+=bend*.56*cos(clock*8.+float(j));
-    }
-  `,
 }
 
 // Each entry specifies the principal view and its reverse panorama.
-// All panels have independent depth and share one world origin for both eyes.
+// Both eyes see the same closed surface around the observer.
 const cues = [
   [0, 'dawn', 'firstLight'],
   [15.87, 'shu', 'sanctuary'],
   [23, 'barrier', 'snow'],
   [31, 'birdpass', 'summit'],
-  [38.75, 'stairs', 'abyss'],
-  [48, 'dragons', 'heaven'],
+  [38.75, 'stairs', 'climb'],
+  [48, 'dragons', 'sunroad'],
   [52.1, 'river', 'ravine'],
   [57, 'birdpass', 'summit'],
   [60.8, 'gibbon', 'thousand'],
@@ -68,130 +54,72 @@ const cues = [
   [188, 'west', 'scarlet'],
 ]
 async function topography(ink, loader, name, reverse) {
-  const asset = name === 'dragons' ? 'skyfire' : name
-  const [map, depth] = await Promise.all([
-    loader.loadAsync('./art/' + asset + '.webp'),
-    fetch('./art/' + asset + '.depth')
-      .then((r) => r.arrayBuffer())
-      .then((buf) => new Uint8Array(buf)),
-  ])
-  map.anisotropy = 2
-  const geo = new T.PlaneGeometry(1, 1, 192, 120)
-  const pos = geo.attributes.position
-  if (depth.length !== pos.count) throw Error('地形数据错误 ' + name)
-  const width = name === 'stairs' ? 2.94 : 2.51
-  const height = (width * map.image.height) / map.image.width
-  const offset =
-    { moonlight: -0.067, dawn: -0.073, dragons: -0.058, river: 0.038, tiger: -0.017, shu: 0.02 }[name] || 0
-  for (let k = 0; k < pos.count; k++) {
-    const x = pos.getX(k),
-      y = pos.getY(k)
-    const near = depth[k] / 255
-    // Inverse stereographic projection keeps circular details round near the edges.
-    const theta = atan(x * width) + 0.303 * (2 * x) ** 5
-    const sx = x * width + 0.125 * (2 * x) ** 7
-    const sy = (y + offset) * height + 0.266 * (2 * y) ** 9
-    const r2 = (sx * sx + sy * sy) * 0.25
-    const scale = 1 / (1 + r2)
-    const d = 1 / (0.019 + 0.068 * near)
-    if (reverse) {
-      // Keep the centre rectilinear enough for architecture, opening out at the shoulders.
-      const angle = PI + 3.55 * x + 0.72 * (2 * x) ** 5 - (name === 'pass' ? 0.28 * (1 - 4 * x * x) : 0)
-      const phi = y * 1.32 + 0.54 * (2 * y) ** 7
-      const r = 1 / (0.014 + 0.062 * near)
-      pos.setXYZ(k, r * sin(angle) * cos(phi), r * sin(phi), -r * cos(angle) * cos(phi))
-    } else if (name === 'moonlight') {
-      const v = y + 0.34 * ramp(y, 0.3, 0.5)
-      const x1 = x * width + 0.78 * (x * 2) ** 9,
-        y1 = (v - 0.073) * height
-      const z = d / Math.hypot(x1, y1, 1)
-      pos.setXYZ(k, x1 * z, y1 * z, -z)
-      geo.attributes.uv.setY(k, v + 0.5)
-    } else if (name === 'dawn' || name === 'west') {
-      const x1 = x * width + 0.78 * (x * 2) ** 13,
-        y1 = (y + offset) * height + 0.33 * (y * 2) ** 13
-      const z = d / Math.hypot(x1, y1, 1)
-      pos.setXYZ(k, x1 * z, y1 * z, -z)
-    } else if (name === 'stairs') {
-      const r = 26 - 7 * near
-      pos.setXYZ(k, r * sin(theta), y * height * 22, r * -cos(theta))
-    } else pos.setXYZ(k, d * sx * scale, d * sy * scale, d * (r2 - 1) * scale)
-  }
-  geo.computeBoundingSphere()
-  geo.deleteAttribute('normal')
+  const { geo, map, farMap } = await horizon(loader, name, reverse)
   const mat = ink.paint(
-    `
-    vec3 art=texture2D(painting,st).rgb;
-    #ifdef MOON
-      float skyEdge=st.y+.094*(wash(st*19.)-.52)*step(st.x,.56);
-      art=mix(art,vec3(.023,.051,.102)+.061*wash(st*31.),smoothstep(.927,1.,skyEdge));
-    #endif
-    float rough=wash(st*42.);
-    float a=min(st.x,1.-st.x);
-    float b=min(st.y,1.-st.y);
-    #ifdef MOON
-      b=min(st.y,1.34-st.y);
-    #endif
-    alpha=smoothstep(.002,.057,a+.022*(rough-.5))*smoothstep(.002,.083,b+.039*(rough-.5));
-    if(alpha<.005)discard;
-    col=art*grade+flash*.68;
+    horizonColour +
+      `
     // Advect the water twice, half a cycle apart. Rock and bank masks stay in place.
     #ifdef FOAM
       float wet=smoothstep(.018,.135,art.g-art.r)*smoothstep(.17,.46,art.b);
-      vec2 flow=vec2(.019*sin(st.y*18.+st.x*4.+.6*clock),.031);
+      vec2 flow=vec2(.019*sin(localUV.y*18.+localUV.x*4.+.6*clock),.031);
       #ifdef CASCADE
-        float spray=smoothstep(.50,.88,art.g)*smoothstep(.25,.56,st.y)*(1.-smoothstep(.90,1.,st.y));
+        float spray=smoothstep(.50,.88,art.g)*smoothstep(.25,.56,localUV.y)*(1.-smoothstep(.90,1.,localUV.y));
         wet=max(wet,spray);
-        flow=mix(flow,vec2(.004*sin(st.x*42.),.095),spray);
+        flow=mix(flow,vec2(.004*sin(localUV.x*42.),.095),spray);
       #endif
-      flow*=.66+.63*noise(st*36.);
-      float phase=fract(clock*1.23+noise(st*8.)*.23);
-      vec3 a1=texture2D(painting,st+flow*(phase-.5)).rgb;
-      vec3 a2=texture2D(painting,st+flow*(fract(phase+.5)-.5)).rgb;
+      flow*=.66+.63*noise(localUV*36.);
+      float phase=fract(clock*1.23+noise(localUV*8.)*.23);
+      vec3 a1=sampleView(ridge,localUV+flow*(phase-.5)).rgb;
+      vec3 a2=sampleView(ridge,localUV+flow*(fract(phase+.5)-.5)).rgb;
       vec3 foam=mix(a2,a1,1.-abs(phase*2.-1.));
-      vec2 wave=st*vec2(144.,95.)+flow*clock*vec2(19.,100.);
+      vec2 wave=localUV*vec2(144.,95.)+flow*clock*vec2(19.,100.);
       col+=wet*((foam-art)*.87+vec3(.82,.95,1.)*(smoothstep(.51,.8,wash(wave))*.29-.046));
     #endif
     #ifdef LIGHTS
-      float flame=smoothstep(.26,.73,art.r-art.b)*smoothstep(.48,.92,art.r)*(1.-smoothstep(.54,.85,st.y));
-      float flutter=noise(floor(st*vec2(185.,83.))+vec2(0.,clock*5.));
-      col+=vec3(1.,.53,.13)*flame*(.18+.72*flutter+.19*sin(clock*4.+st.x*321.));
-      vec2 smoke=st*vec2(53.,11.)+vec2(-clock*.47,-clock*.81);
+      float flame=smoothstep(.26,.73,art.r-art.b)*smoothstep(.48,.92,art.r)*(1.-smoothstep(.54,.85,localUV.y));
+      float flutter=noise(floor(localUV*vec2(185.,83.))+vec2(0.,clock*5.));
+      col+=vec3(1.,.53,.13)*flame*(.18+.72*flutter+.19*sin(clock*4.+localUV.x*321.));
+      vec2 smoke=localUV*vec2(53.,11.)+vec2(-clock*.47,-clock*.81);
       float plume=wash(smoke+wash(smoke*.47)*2.);
-      col+=vec3(.24,.165,.109)*smoothstep(.53,.78,plume)*(1.-abs(st.y-.47)*1.8);
+      col+=vec3(.24,.165,.109)*smoothstep(.53,.78,plume)*(1.-abs(localUV.y-.47)*1.8);
     #endif
     #ifdef CANAL
-      #ifdef BACK
-        float canalX=.529;
-      #else
-        float canalX=.714;
-      #endif
-      float ripple=sin(st.y*637.+2.2*clock+wash(st*vec2(39.,154.)-clock*.82)*7.);
-      float lake=(1.-smoothstep(.046,.10,abs(st.x-canalX)))*(1.-smoothstep(.29,.48,st.y));
-      col+=lake*(art.r*.12*ripple+texture2D(painting,st+vec2(.001,.005)*ripple).rgb-art);
+      float canalX=ridge>0.?.529:.714;
+      float ripple=sin(localUV.y*637.+2.2*clock+wash(localUV*vec2(39.,154.)-clock*.82)*7.);
+      float lake=(1.-smoothstep(.046,.10,abs(localUV.x-canalX)))*(1.-smoothstep(.29,.48,localUV.y));
+      col+=lake*(art.r*.12*ripple+sampleView(ridge,localUV+vec2(.001,.005)*ripple).rgb-art);
     #endif
     #ifdef STARS
-      col+=vec3(1.,.83,.59)*smoothstep(.57,.91,art.r)*smoothstep(.46,.72,st.y)*(.37*sin(clock*2.2+351.*st.x));
+      col+=vec3(1.,.83,.59)*smoothstep(.57,.91,art.r)*smoothstep(.46,.72,localUV.y)*(.37*sin(clock*2.2+351.*localUV.x));
     #endif
   `,
     {
       transparent: true,
-      depthWrite: !reverse,
+      depthWrite: true,
       forceSinglePass: true,
       defines: {
+        ...(name === 'moonlight' ? { MOON: 1 } : {}),
         ...(['city', 'lanterns'].includes(name) ? { CANAL: 1 } : {}),
         ...(['stars', 'cosmos', 'nightfall'].includes(name) ? { STARS: 1 } : {}),
-        ...(reverse ? { BACK: 1 } : {}),
-        ...(name === 'moonlight' ? { MOON: 1 } : {}),
+
         ...(['river', 'falls', 'rapids', 'ravine'].includes(name) ? { FOAM: 1 } : {}),
         ...(['falls', 'rapids'].includes(name) ? { CASCADE: 1 } : {}),
         ...(['city', 'pass', 'lanterns', 'gate', 'qingni', 'switchback'].includes(name) ? { LIGHTS: 1 } : {}),
       },
     },
-    gestures[name] || '',
+    'backUV=opposite; if(opposite.z<-.1){' + (gestures[name] || '') + '}',
   )
-  mat.uniforms = { ...ink.uniforms, painting: { value: map }, grade: { value: new T.Vector3(1, 1, 1) } }
-  mat.fragmentShader = 'uniform sampler2D painting;uniform vec3 grade;\n' + mat.fragmentShader
+  mat.uniforms = {
+    ...ink.uniforms,
+    painting: { value: map },
+    returnView: { value: farMap },
+    grade: { value: new T.Vector3(1, 1, 1) },
+  }
+  mat.vertexShader = 'attribute vec3 opposite; varying vec3 backUV;\n' + mat.vertexShader
+  mat.fragmentShader =
+    `uniform sampler2D painting,returnView;uniform vec3 grade; varying vec3 backUV;
+    vec4 sampleView(float r,vec2 uv){return r>0.?texture2D(returnView,uv):texture2D(painting,uv);}
+  ` + mat.fragmentShader
   const mesh = new T.Mesh(geo, mat)
   mesh.visible = false
   return mesh
@@ -204,15 +132,10 @@ export async function theatre(scene, ink, rnd) {
     processions(scene, ink, loader, rnd),
   ])
   const maps = {}
-  const names = [...new Set(cues.flatMap((c) => c.slice(1)))]
+  const names = [...new Map(cues.map(([, name, rear]) => [name, rear]))]
   await Promise.all(
-    names.map(async (name) => {
-      const mesh = await topography(
-        ink,
-        loader,
-        name,
-        cues.some((c) => c[2] === name),
-      )
+    names.map(async ([name, rear]) => {
+      const mesh = await topography(ink, loader, name, rear)
       maps[name] = mesh
       scene.add(mesh)
     }),
@@ -251,21 +174,22 @@ export async function theatre(scene, ink, rnd) {
   return (t, camera, yaw, pitch, xr) => {
     pass(t)
     const index = cues.findLastIndex((c) => c[0] <= t)
-    const [start, name, reverse] = cues[index],
+    const [start, name] = cues[index],
       end = cues[index + 1]?.[0] ?? 204
     const a = (t - start) / (end - start)
     const q = ramp(a, 0, 1)
     if (previous !== index) {
       for (const m of Object.values(maps)) {
-        if (m.visible) m.material.uniforms.painting.value.dispose()
+        if (m.visible) {
+          m.material.uniforms.painting.value.dispose()
+          m.material.uniforms.returnView.value.dispose()
+        }
         m.visible = false
       }
-      for (const [i, key] of [name, reverse].entries()) {
-        const mesh = maps[key]
-        mesh.visible = true
-        mesh.renderOrder = i === 0 ? -3 : -4
-        mesh.material.uniforms.grade.value.set(1, 1, 1)
-      }
+      const mesh = maps[name]
+      mesh.visible = true
+      mesh.renderOrder = -3
+      mesh.material.uniforms.grade.value.set(1, 1, 1)
       previous = index
     }
     const view = maps[name]
@@ -345,8 +269,6 @@ export async function theatre(scene, ink, rnd) {
       index === 0 ? 0 : 1 - ramp(t, start, start + 0.36),
       end === 204 ? 0 : ramp(t, end - 0.39, end),
     )
-    maps[reverse].position.y = eye.y
-    maps[reverse].material.uniforms.grade.value.copy(view.material.uniforms.grade.value)
     actors(t, name)
     for (const [i, m] of wisps.entries()) {
       m.position.x = m.userData.x + sin(t * 0.14 + 4 * i) * 4.7

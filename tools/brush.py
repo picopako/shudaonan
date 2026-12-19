@@ -1,4 +1,4 @@
-"""Build the web subset from the OFL Ma Shan Zheng Regular TTF."""
+"""Build the web subset from Ma Shan Zheng and LXGW WenKai Medium (both OFL)."""
 from pathlib import Path
 import sys
 import freetype as ft
@@ -12,8 +12,8 @@ font = TTFont(sys.argv[1])
 table = font['glyf']
 cmap = font.getBestCmap()
 
-def part(base, contours, box):
-    source = table[cmap[ord(base)]]
+def part(base, contours, box, family=font):
+    source = family['glyf'][family.getBestCmap()[ord(base)]]
     strokes = []
     for i in range(source.numberOfContours):
         if contours is not None and i not in contours:
@@ -42,7 +42,7 @@ def add(char,*parts):
     tags=(c_ubyte*len(g.flags))(*g.flags)
     ends=(c_short*g.numberOfContours)(*g.endPtsOfContours)
     outline=ft.FT_Outline(g.numberOfContours,len(points),points,tags,ends,0)
-    dx,dy={'嚱':(17,9),'巉':(16,9),'砯':(13,6),'豗':(1,0)}[char]
+    dx,dy={'嚱':(17,9),'巉':(16,9),'砯':(13,6),'豗':(13,12)}[char]
     assert ft.FT_Outline_EmboldenXY(byref(outline),64*dx,64*dy)==0
     g.coordinates=GlyphCoordinates([(round(p.x/64-dx/2),round(p.y/64-dy/2)) for p in points])
     g.program = Program()
@@ -66,16 +66,14 @@ add('巉',part('崎',[4],(30,188,301,686)),
 add('砯',part('硝',[1,2],(24,106,405,658)),
     part('水',None,(336,-104,987,779)),part('冰',[1],(415,518,551,675)))
 
-# Open up the enclosing 兀 stroke for the tucked-in 豕.
-frame=part('兀',None,(32,-94,956,801))
-for i,(x,y,f) in enumerate(frame[0]):
-    if i in range(16,71):
-        x -= 171*min(1,max(0,(945-x)/343))
-        if 33<=i<=62:
-            y -= 25
-    if i in range(71,117):
-        x -= 87*max(0,(x-40)/319)
-add('豗',frame,part('豕',None,(403,90,932,611)))
+# Use the complete handwritten character. Its two top horizontals sit side
+# by side, leaving room under 豕 for the final upward hook.
+wenkai = TTFont(sys.argv[2])
+hui = part('豗', None, (32,-94,950,765), wenkai)
+for stroke in hui:
+    for i,(x,y,flag) in enumerate(stroke):
+        stroke[i] = (x + .048*(y-380), y + .061*(x-490), flag)
+add('豗',hui)
 
 text = ''.join(Path(p).read_text() for p in ['poem.js','main.js','index.html'])+'剑阁　'
 chars = {ord(c) for c in text if ord(c)>127}

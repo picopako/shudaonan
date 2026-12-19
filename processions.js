@@ -1,9 +1,8 @@
+import { dragons } from './dragon.js'
 import * as T from 'three'
 import { V } from './sets.js'
 
 const { PI, sin, cos } = Math
-// Bind cross sections to a curved centreline. The pairs of adjacent joints
-// share a tangent. Depth in each section comes from the relief of the scales.
 async function sculpture(loader, ink, id) {
   const [image, height] = await Promise.all([
     loader.loadAsync('./art/' + id + '.webp'),
@@ -11,7 +10,6 @@ async function sculpture(loader, ink, id) {
       .then((r) => r.arrayBuffer())
       .then((b) => new Uint8Array(b)),
   ])
-  const dragon = id.startsWith('long')
   const material = ink.paint(
     `
     vec2 coord=st;
@@ -44,26 +42,11 @@ async function sculpture(loader, ink, id) {
       defines: id === 'carriage' ? { WHEEL: 1 } : id === 'sampan' ? { BOAT: 1 } : {},
       uniforms: { ...ink.uniforms, skin: { value: image }, mirror: { value: 0 } },
     },
-    dragon
+    id === 'sampan'
       ? `
-    float u=uv.x;
-    float w=clock*4.6+phase-u*10.;
-    float flex=smoothstep(.213,.52,u);
-    float lift=.038*sin(w)+.012*sin(1.7*w);
-    float reach=.056*cos(w*.87);
-    vec3 tangent=normalize(vec3(1.,flex*(-.23*cos(w)-.12*cos(1.7*w)),flex*.35*sin(w*.87)));
-    vec3 side=normalize(cross(tangent,vec3(0.,1.,0.)));
-    vec3 up=cross(side,tangent);
-    float roll=flex*.32*cos(w);
-    v=vec3(v.x,flex*lift,flex*reach)
-      +up*(position.y*cos(roll)-position.z*sin(roll))
-      +side*(position.y*sin(roll)+position.z*cos(roll));
-  `
-      : id === 'sampan'
-        ? `
     v.x+=mirror*.012*sin(v.y*126.+clock*3.);
   `
-        : `
+      : `
     v.y+=smoothstep(.66,.99,uv.x)*(.021*sin(clock*7.-uv.x*18.)+.007*cos(clock*12.+uv.y*4.));`,
   )
   material.vertexShader = 'uniform float phase,mirror;\n' + material.vertexShader
@@ -72,7 +55,7 @@ async function sculpture(loader, ink, id) {
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
     const relief = height[2 * (i % 97) + 386 * Math.floor(i / 97)] / 255
-    pos.setZ(i, (relief - 0.5) * (dragon ? 0.056 : 0.045))
+    pos.setZ(i, (relief - 0.5) * 0.045)
   }
   return (phase = 0, mirror = 0) => {
     const mat = new T.ShaderMaterial().copy(material)
@@ -83,7 +66,7 @@ async function sculpture(loader, ink, id) {
   }
 }
 
-function solarTeam(scene, ink, horse, serpent, cart) {
+function solarTeam(scene, ink, dragon, cart) {
   const train = new T.Group()
   scene.add(train)
   const chariot = cart()
@@ -98,15 +81,15 @@ function solarTeam(scene, ink, horse, serpent, cart) {
     up = V(0, 1, 0)
   const teams = [
     // head X, altitude, distance, body length, pitch
-    [-0.71, 0.28, 11.9, 0.64, -0.19],
-    [-0.34, 0.43, 10.6, 0.63, -0.31],
-    [-0.875, 0.025, 9.7, 0.84, 0.09],
-    [-0.434, 0.152, 8.5, 0.73, -0.035],
-    [-0.68, -0.22, 7.7, 0.92, 0.24],
-    [-0.11, -0.096, 6.9, 0.68, 0.085],
+    [-0.684, 0.3, 11.9, 0.62, -0.12],
+    [-0.26, 0.435, 10.6, 0.6, -0.23],
+    [-0.81, 0.024, 9.7, 0.67, 0.06],
+    [-0.379, 0.114, 8.5, 0.655, -0.04],
+    [-0.695, -0.235, 7.7, 0.72, 0.045],
+    [-0.099, -0.131, 6.9, 0.66, 0.15],
   ].map(([x, y, d, length, tilt], i) => {
     const phase = i * 2.41
-    const m = (i % 2 ? horse : serpent)(phase)
+    const m = dragon(phase)
     m.scale.setScalar(length * d)
     train.add(m)
     return { m, x, y, d, length, tilt, phase }
@@ -120,21 +103,22 @@ function solarTeam(scene, ink, horse, serpent, cart) {
     train.visible = active
     if (!active) return
     const dt = t - 50,
-      slide = -dt * 0.157
+      slide = -dt * 0.096
     chariot.scale.setScalar(6.25)
     chariot.position.set((0.62 + slide) * 8, 0.99 + 0.42 * sin(dt * 1.3), -8.2 + dt * 0.46)
     chariot.rotation.set(0.04, -0.21, 0.08 + sin(dt * 1.7) * 0.068)
     chariot.localToWorld(end.set(-0.46, -0.09, 0))
     for (const [i, { m, x, y, d, length, tilt, phase }] of teams.entries()) {
       const flutter = sin(dt * 3 + phase)
-      const turn = tilt + 0.108 * flutter + 0.125 * cos(dt * 1.35)
-      m.rotation.set(0.06 * flutter, -0.24 + 0.23 * sin(dt * 1.5 + phase), turn, 'ZYX')
+      const turn = tilt + 0.065 * flutter + 0.085 * cos(dt * 1.35)
+      m.rotation.set(0.06 * flutter, -0.075 + 0.145 * sin(dt * 1.5 + phase), turn, 'ZYX')
       m.position.set(
         d * (x + slide + 0.41 * length),
-        d * (y + 0.41 * length * turn + 0.043 * sin(phase + dt * 2.7)) + 0.35 * sin(dt * 1.3),
-        -d + 0.55 * dt + 0.19 * flutter,
+        d * (y + 0.41 * length * turn + 0.026 * sin(phase + dt * 2.1)) + 0.27 * sin(dt * 1.3),
+        -d + 0.25 * dt + 0.19 * flutter,
       )
-      m.localToWorld(start.set(i % 2 ? -0.18 : -0.23, i % 2 ? 0.016 : -0.012, 0))
+      m.userData.move(t)
+      m.localToWorld(start.copy(m.userData.yoke))
       prev.copy(start)
       for (let j = 0; j < 15; j++) {
         const u = (j + 1) / 15
@@ -211,7 +195,7 @@ function jinRiver(scene, ink, sampan, rnd) {
     if (!active) return
     const dt = t - 179
     const x = -1.92 + 0.415 * dt,
-      y = -5.3 + 0.031 * sin(dt * 2.8),
+      y = -6.2 + 0.031 * sin(dt * 2.8),
       z = 6.94 - 0.031 * dt
     boat.position.set(x, y, z)
     boat.scale.setScalar(2.09)
@@ -235,10 +219,12 @@ function jinRiver(scene, ink, sampan, rnd) {
 }
 
 export async function processions(scene, ink, loader, rnd) {
-  const [horse, serpent, cart, boat] = await Promise.all(
-    ['long', 'longB', 'carriage', 'sampan'].map((id) => sculpture(loader, ink, id)),
-  )
-  const team = solarTeam(scene, ink, horse, serpent, cart)
+  const [dragon, cart, boat] = await Promise.all([
+    dragons(loader, ink),
+    sculpture(loader, ink, 'carriage'),
+    sculpture(loader, ink, 'sampan'),
+  ])
+  const team = solarTeam(scene, ink, dragon, cart)
   const river = jinRiver(scene, ink, boat, rnd)
   return (t, name) => {
     team(t, name === 'dragons')

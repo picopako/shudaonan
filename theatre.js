@@ -132,14 +132,17 @@ export async function theatre(scene, ink, rnd) {
     processions(scene, ink, loader, rnd),
   ])
   const maps = {}
-  const names = [...new Map(cues.map(([, name, rear]) => [name, rear]))]
-  await Promise.all(
-    names.map(async ([name, rear]) => {
+  // Each panorama needs four network requests. Keep image decoding and
+  // elevation downloads bounded even when the browser has a cold cache.
+  const queue = new Map(cues.map(([, name, rear]) => [name, rear])).entries()
+  async function loadViews() {
+    for (const [name, rear] of queue) {
       const mesh = await topography(ink, loader, name, rear)
       maps[name] = mesh
       scene.add(mesh)
-    }),
-  )
+    }
+  }
+  await Promise.all([loadViews(), loadViews(), loadViews()])
   const sparks = new T.BufferGeometry(),
     locations = []
   for (let i = 0; i < 900; i++) locations.push((rnd() - 0.5) * 44, rnd() * 22 - 10, 18 - rnd() * 36)

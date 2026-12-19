@@ -3,12 +3,18 @@ const { PI, cos, sin, abs, min } = Math
 const smooth = T.MathUtils.smoothstep
 
 async function terrain(loader, name) {
-  const [map, data] = await Promise.all([
-    loader.loadAsync('./art/' + name + '.webp'),
-    fetch('./art/' + name + '.depth').then((r) => r.arrayBuffer()),
+  const url = './art/' + name
+  async function elevation() {
+    const response = await fetch(url + '.depth')
+    if (!response.ok) throw Error('山体加载失败 ' + name)
+    const data = new Uint8Array(await response.arrayBuffer())
+    if (data.length !== 193 * 121) throw Error('地形数据错误 ' + name)
+    return data
+  }
+  const [map, depth] = await Promise.all([
+    loader.loadAsync(url + '.webp').catch(() => loader.loadAsync(url + '.webp')),
+    elevation().catch(elevation),
   ])
-  const depth = new Uint8Array(data)
-  if (depth.length !== 193 * 121) throw Error('地形数据错误 ' + name)
   map.anisotropy = 2
   function relief(u, v) {
     const x = Math.min(191.9999, Math.max(0, u * 192)),

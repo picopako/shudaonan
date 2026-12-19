@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>蜀道难 · 李白 | 诗境漫游</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect fill='%23af3725' width='40' height='40' rx='5'/%3E%3Ctext x='4' y='31' font-size='32' fill='white'%3E蜀%3C/text%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="rough" x="-10%" y="-30%" width="120%" height="160%">
+          <feTurbulence type="fractalNoise" baseFrequency=".12 .32" numOctaves="3" result="n" />
+          <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+        <symbol id="play" viewBox="0 0 24 24">
+          <path fill="currentColor" stroke="none" d="M6 3.9Q6 2 8 3L21 11Q22.5 12 21 13L8 21Q6 22 6 20Z" />
+        </symbol>
+        <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14" /></symbol>
+        <symbol id="music" viewBox="0 0 24 24">
+          <path d="M9 17V5l11-2v12M9 9l11-2" />
+          <ellipse cx="6" cy="17.8" rx="3" ry="2.5" />
+          <ellipse cx="17" cy="15.8" rx="3" ry="2.5" />
+        </symbol>
+        <symbol id="mute" viewBox="0 0 24 24">
+          <path d="M9 17v-4M9 6V5l11-2v12M3 3l18 18" />
+          <ellipse cx="6" cy="17.8" rx="3" ry="2.5" />
+        </symbol>
+        <symbol id="full" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" /></symbol>
+        <symbol id="help" viewBox="0 0 24 24">
+          <path stroke-width="2" d="M7.5 8a4.5 4.5 0 1 1 7 3.75c-1.8 1.2-2.5 1.8-2.5 3.75M12 20v.1" />
+        </symbol>
+        <symbol id="book" viewBox="0 0 24 24">
+          <path d="M12 6q-3-2-10-1v14q7-1 10 1 3-2 10-1V5q-7-1-10 1v14M6 8v4m3-3v6m9-7v4m-3-3v6" />
+        </symbol>
+        <symbol id="vr" viewBox="0 0 24 24">
+          <path d="M2 8q0-2 2-2h16q2 0 2 2v8q0 2-2 2h-4c-2 0-2-3-4-3s-2 3-4 3H4q-2 0-2-2z" />
+          <circle cx="7" cy="11.5" r="2" />
+          <circle cx="17" cy="11.5" r="2" />
+        </symbol>
+        <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H4l7-7m-7 7 7 7" /></symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></symbol>
+        <symbol id="next" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7ZM19 5v14" /></symbol>
+      </defs>
+    </svg>
+    <canvas id="view" tabindex="-1" aria-label="蜀道山水，拖动环顾"></canvas>
+    <main id="cover">
+      <div class="brand">
+        <svg viewBox="0 0 64 34" aria-hidden="true">
+          <circle cx="46" cy="8" r="5" fill="#ba3821" stroke="none" />
+          <path
+            d="M1 29Q10 23 18 14l4 3L33 3l8 12 4-2 7 10 11 6M7 29l15-12-5 9L33 3l-6 16 8-7 6 11 4-6 12 11M14 31l16-5 9 1 6 3z"
+          />
+        </svg>
+        诗境漫游
+      </div>
+      <div class="front">
+        <h1>
+          <img src="./title.webp" alt="蜀道难" /><span class="author">唐<small>·</small>李白<b>太白</b></span>
+          <span class="quote">蜀道之难，难于上青天！</span>
+        </h1>
+        <button id="start">
+          <svg><use href="#play" /></svg>开始漫游
+        </button>
+        <nav>
+          <button data-open="chapters">
+            <svg><use href="#book" /></svg>诗卷目录
+          </button>
+          <i></i>
+          <button class="vr">
+            <svg><use href="#vr" /></svg>全空间
+          </button>
+        </nav>
+      </div>
+    </main>
+    <section id="tour" hidden>
+      <button id="home">
+        <svg><use href="#back" /></svg>返回卷首
+      </button>
+      <div id="sub">
+        <span id="scene"></span>
+        <div id="line"></div>
+      </div>
+      <div id="bar">
+        <button id="toggle" aria-label="暂停">
+          <svg><use href="#pause" /></svg>
+        </button>
+        <button id="skip" aria-label="下一章">
+          <svg><use href="#next" /></svg>
+        </button>
+        <time id="elapsed"></time>
+        <input id="seek" type="range" aria-label="诗卷进度" min="0" step="0.01" value="0" />
+        <time id="duration"></time>
+        <button data-open="chapters" aria-label="诗卷目录">
+          <svg><use href="#book" /></svg>
+        </button>
+        <button class="vr" aria-label="进入全空间">
+          <svg><use href="#vr" /></svg><span>全空间</span>
+        </button>
+      </div>
+    </section>
+    <aside>
+      <button id="sound" aria-label="山间音律">
+        <svg><use href="#music" /></svg>
+      </button>
+      <button id="expand" aria-label="切换全屏">
+        <svg><use href="#full" /></svg>
+      </button>
+      <button data-open="helpbox" aria-label="操作说明">
+        <svg><use href="#help" /></svg>
+      </button>
+    </aside>
+    <dialog id="chapters">
+      <button class="close" aria-label="关闭">
+        <svg><use href="#close" /></svg>
+      </button>
+      <h2>诗卷目录</h2>
+      <div id="list"></div>
+    </dialog>
+    <dialog id="helpbox">
+      <button class="close" aria-label="关闭">
+        <svg><use href="#close" /></svg>
+      </button>
+      <h2>漫游指南</h2>
+      <h3>随诗入蜀</h3>
+      <p>拖动画面环顾四周，空格暂停或继续。打开诗卷目录，可从任一章出发。</p>
+      <h3>全空间</h3>
+      <p>
+        请在支持 WebXR
+        的头显浏览器中打开。翻掌或看向右下角山印一秒唤出控制面。停留一秒或捏合确认。右捏暂停或继续，左捏下一章。
+      </p>
+      <p>手柄按 A / X 打开菜单，扳机确认。菜单关闭时，按扳机暂停或继续。</p>
+      <h3>声音</h3>
+      <p>朗诵与配乐随画面同步播放，音符按钮可切换静音。</p>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
+    <audio id="recital" src="./recital.mp3" preload="auto"></audio>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "shudaonan",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "vite --host localhost",
+    "build": "vite build --base=./",
+    "test": "npm run build && node tests/xr.mjs && node tests/check.mjs && node tests/stereo.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.55.0",
+    "vite": "^7.2.0"
+  }
+}

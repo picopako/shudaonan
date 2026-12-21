@@ -66,16 +66,14 @@ function pathPoint(z) {
   )
 }
 
-export async function landscape(scene) {
+export async function landscape(scene, opening, loader) {
   let seed = 819
   const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const [ink, ...maps] = await Promise.all([
-    inks(rnd),
-    ...[1, 2].map(async (k) => {
-      const response = await fetch('./art/ridge' + k + '.bin')
-      if (!response.ok) throw Error('山体加载失败')
-      return new Uint8Array(await response.arrayBuffer())
-    }),
+  const ink = inks(rnd)
+  const [stage, ...maps] = await Promise.all([
+    theatre(scene, ink, rnd, opening, loader),
+    loader.data('./art/ridge1.bin', 512 * 512),
+    loader.data('./art/ridge2.bin', 512 * 512),
   ])
   const sprays = pineSprays(rnd, ink.uniforms)
   const sky = object(scene, new T.SphereGeometry(1230, 48, 24), ink.sky, V(), 1, 1, 1)
@@ -215,10 +213,9 @@ export async function landscape(scene) {
     b.finish()
   }
   const walk = traveller(groups[6], ink, pathPoint)
-  const stage = await theatre(scene, ink, rnd)
   const animate = drama(scene, groups, ink, rnd)
   const u = ink.uniforms
-  return (t, camera, yaw, pitch, xr) => {
+  function draw(t, camera, yaw, pitch, xr) {
     const name = stage(t, camera, yaw, pitch, xr)
     groups.forEach((g, i) => {
       g.visible = chapterSets[i].includes(name)
@@ -248,4 +245,5 @@ export async function landscape(scene) {
     walk(t, name)
     animate(t, name)
   }
+  return { draw, refine: ink.refine, ready: stage.ready, load: stage.load, index: stage.index }
 }

@@ -1,3 +1,4 @@
+import { batch } from './loading.js'
 import * as T from 'three'
 
 const common = `
@@ -30,8 +31,7 @@ vec3 mist(vec3 col){
   return mix(col*light,haze,fog);
 }
 `
-export async function inks(random) {
-  const loader = new T.TextureLoader()
+export function inks(random) {
   const uniforms = {}
   const bytes = new Uint8Array(256 * 256 * 4)
   for (let i = 0; i < bytes.length; i++) bytes[i] = random() * 256
@@ -55,14 +55,24 @@ export async function inks(random) {
     moon: 'moon.jpg',
     solar: 'sun.jpg',
   }
-  await Promise.all(
-    Object.entries(files).map(async ([key, name]) => {
-      const t = await loader.loadAsync('./art/' + name + (name.endsWith('jpg') ? '' : '.webp'))
-      t.wrapS = t.wrapT = T.RepeatWrapping
-      t.anisotropy = 4
-      uniforms[key] = { value: t }
-    }),
-  )
+  // The panorama covers the sky disk and most of the distant terrain.
+  // Shared detail textures can refine those surfaces after the first view.
+  const base = new T.DataTexture(new Uint8Array([155, 155, 155, 255]), 1, 1)
+  base.needsUpdate = true
+  for (const key of Object.keys(files)) uniforms[key] = { value: base }
+  async function refine() {
+    const loader = batch()
+    for (const [key, name] of Object.entries(files)) {
+      try {
+        const t = await loader.loadAsync('./art/' + name + (name.endsWith('jpg') ? '' : '.webp'))
+        t.wrapS = t.wrapT = T.RepeatWrapping
+        t.anisotropy = 4
+        uniforms[key].value = t
+      } catch (err) {
+        console.warn(err)
+      }
+    }
+  }
   function paint(code, extra = {}, motion = '') {
     return new T.ShaderMaterial({
       uniforms,
@@ -212,5 +222,5 @@ export async function inks(random) {
  `,
     { transparent: true, depthWrite: false, forceSinglePass: true },
   )
-  return { uniforms, paint, sky, stone, wood, river, water, cloud, flag }
+  return { refine, uniforms, paint, sky, stone, wood, river, water, cloud, flag }
 }

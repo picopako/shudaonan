@@ -6,9 +6,7 @@ const { PI, sin, cos } = Math
 async function sculpture(loader, ink, id) {
   const [image, height] = await Promise.all([
     loader.loadAsync('./art/' + id + '.webp'),
-    fetch('./art/' + id + '.depth')
-      .then((r) => r.arrayBuffer())
-      .then((b) => new Uint8Array(b)),
+    loader.data('./art/' + id + '.depth', 193 * 121),
   ])
   const material = ink.paint(
     `
@@ -218,16 +216,8 @@ function jinRiver(scene, ink, sampan, rnd) {
   }
 }
 
-export async function processions(scene, ink, loader, rnd) {
-  const [dragon, cart, boat] = await Promise.all([
-    dragons(loader, ink),
-    sculpture(loader, ink, 'carriage'),
-    sculpture(loader, ink, 'sampan'),
-  ])
-  const team = solarTeam(scene, ink, dragon, cart)
-  const river = jinRiver(scene, ink, boat, rnd)
-  return (t, name) => {
-    team(t, name === 'dragons')
-    river(t, name === 'city')
-  }
+export async function processions(scene, ink, loader, rnd, name) {
+  if (name === 'city') return jinRiver(scene, ink, await sculpture(loader, ink, 'sampan'), rnd)
+  const [dragon, cart] = await Promise.all([dragons(loader, ink), sculpture(loader, ink, 'carriage')])
+  return solarTeam(scene, ink, dragon, cart)
 }

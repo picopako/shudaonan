@@ -4,16 +4,9 @@ const smooth = T.MathUtils.smoothstep
 
 async function terrain(loader, name) {
   const url = './art/' + name
-  async function elevation() {
-    const response = await fetch(url + '.depth')
-    if (!response.ok) throw Error('山体加载失败 ' + name)
-    const data = new Uint8Array(await response.arrayBuffer())
-    if (data.length !== 193 * 121) throw Error('地形数据错误 ' + name)
-    return data
-  }
   const [map, depth] = await Promise.all([
-    loader.loadAsync(url + '.webp').catch(() => loader.loadAsync(url + '.webp')),
-    elevation().catch(elevation),
+    loader.loadAsync(url + '.webp'),
+    loader.data(url + '.depth', 193 * 121),
   ])
   map.anisotropy = 2
   function relief(u, v) {

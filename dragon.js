@@ -13,9 +13,7 @@ const up = V(0, 1, 0)
 async function crown(loader, ink) {
   const [image, depth] = await Promise.all([
     loader.loadAsync('./art/crown.webp'),
-    fetch('./art/crown.depth')
-      .then((r) => r.arrayBuffer())
-      .then((b) => new Uint8Array(b)),
+    loader.data('./art/crown.depth', 193 * 121),
   ])
   const cvs = document.createElement('canvas')
   cvs.width = 193

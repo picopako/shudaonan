@@ -6,12 +6,12 @@ const fade = (x, a, b) => T.MathUtils.smoothstep(x, a, b)
 
 // Each convex cell has a relief face, a back and an exposed rocky rim.
 // Shared UV vertices meet at the same world position before the rupture.
-export async function mountainPass(scene, ink, rnd) {
+export async function mountainPass(scene, ink, rnd, loader) {
   const group = new T.Group()
   scene.add(group)
   const [cells, map] = await Promise.all([
-    fetch('./art/fracture.json').then((r) => r.json()),
-    new T.TextureLoader().loadAsync('./art/fault.webp'),
+    loader.json('./art/fracture.json'),
+    loader.loadAsync('./art/fault.webp'),
   ])
   map.wrapS = map.wrapT = T.MirroredRepeatWrapping
   function vertex([u, v]) {

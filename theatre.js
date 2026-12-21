@@ -1,3 +1,4 @@
+import { batch } from './loading.js'
 import * as T from 'three'
 import { mountainPass } from './pass.js'
 import { processions } from './processions.js'
@@ -125,24 +126,46 @@ async function topography(ink, loader, name, reverse) {
   return mesh
 }
 
-export async function theatre(scene, ink, rnd) {
-  const loader = new T.TextureLoader()
-  const [pass, actors] = await Promise.all([
-    mountainPass(scene, ink, rnd),
-    processions(scene, ink, loader, rnd),
-  ])
-  const maps = {}
-  // Each panorama needs four network requests. Keep image decoding and
-  // elevation downloads bounded even when the browser has a cold cache.
-  const queue = new Map(cues.map(([, name, rear]) => [name, rear])).entries()
-  async function loadViews() {
-    for (const [name, rear] of queue) {
-      const mesh = await topography(ink, loader, name, rear)
-      maps[name] = mesh
-      scene.add(mesh)
+export async function theatre(scene, ink, rnd, opening, first) {
+  const maps = new Map()
+  const requests = new Map()
+  const effects = new Map()
+  const indexAt = (t) => cues.findLastIndex((c) => c[0] <= t)
+  async function build(name, rear, loader) {
+    // Build the extra actors only in the three scenes that use them.
+    const group = new T.Group()
+    let effect
+    if (!effects.has(name)) {
+      if (name === 'stairs') effect = mountainPass(group, ink, rnd, loader)
+      if (name === 'dragons' || name === 'city') effect = processions(group, ink, loader, rnd, name)
     }
+    const [mesh, animate] = await Promise.all([topography(ink, loader, name, rear), effect])
+    if (animate) {
+      group.visible = false
+      scene.add(group)
+      effects.set(name, { group, animate })
+    }
+    maps.set(name, mesh)
+    scene.add(mesh)
   }
-  await Promise.all([loadViews(), loadViews(), loadViews()])
+  function load(index, loader = batch()) {
+    // A seek supersedes any distant prefetch. Remove the old job first
+    // so an immediate seek back can create a fresh request.
+    for (const [id, job] of requests) {
+      if (id === cues[index][1]) continue
+      requests.delete(id)
+      job.cancel()
+    }
+    const [, name, rear] = cues[index]
+    if (!requests.has(name)) {
+      const promise = build(name, rear, loader).finally(() => {
+        if (requests.get(name)?.promise === promise) requests.delete(name)
+      })
+      requests.set(name, { promise, progress: loader.progress, cancel: loader.cancel })
+    }
+    return requests.get(name)
+  }
+  await load(indexAt(opening), first).promise
   const sparks = new T.BufferGeometry(),
     locations = []
   for (let i = 0; i < 900; i++) locations.push((rnd() - 0.5) * 44, rnd() * 22 - 10, 18 - rnd() * 36)
@@ -174,28 +197,40 @@ export async function theatre(scene, ink, rnd) {
   })
   const u = ink.uniforms
   let previous
-  return (t, camera, yaw, pitch, xr) => {
-    pass(t)
-    const index = cues.findLastIndex((c) => c[0] <= t)
+  function render(t, camera, yaw, pitch, xr) {
+    const index = indexAt(t)
     const [start, name] = cues[index],
       end = cues[index + 1]?.[0] ?? 204
     const a = (t - start) / (end - start)
     const q = ramp(a, 0, 1)
+    const view = maps.get(name)
     if (previous !== index) {
-      for (const m of Object.values(maps)) {
-        if (m.visible) {
-          m.material.uniforms.painting.value.dispose()
-          m.material.uniforms.returnView.value.dispose()
+      for (const [id, mesh] of maps) {
+        if (mesh.visible && mesh !== view) {
+          mesh.material.uniforms.painting.value.dispose()
+          mesh.material.uniforms.returnView.value.dispose()
         }
-        m.visible = false
+        mesh.visible = mesh === view
+        if (!mesh.visible && maps.size > 4 && id !== cues[index + 1]?.[1]) {
+          scene.remove(mesh)
+          mesh.geometry.dispose()
+          mesh.material.dispose()
+          maps.delete(id)
+        }
       }
-      const mesh = maps[name]
-      mesh.visible = true
-      mesh.renderOrder = -3
-      mesh.material.uniforms.grade.value.set(1, 1, 1)
+      for (const [id, effect] of effects) effect.group.visible = id === name
+      view.renderOrder = -3
+      view.material.uniforms.grade.value.set(1, 1, 1)
       previous = index
+      // Only look one cue ahead. A failed prefetch must not block this scene.
+      const next = cues[index + 1]
+      if (next && !requests.size && !maps.has(next[1])) {
+        load(index + 1).promise.catch((err) => {
+          if (err.name !== 'AbortError') console.warn(err)
+        })
+      }
     }
-    const view = maps[name]
+    effects.get(name)?.animate(t, true)
     const eye = camera.position
     eye.set(0.41 * sin(PI * a), 0, 1 - q * 2.1)
     let tilt = 0,
@@ -272,7 +307,6 @@ export async function theatre(scene, ink, rnd) {
       index === 0 ? 0 : 1 - ramp(t, start, start + 0.36),
       end === 204 ? 0 : ramp(t, end - 0.39, end),
     )
-    actors(t, name)
     for (const [i, m] of wisps.entries()) {
       m.position.x = m.userData.x + sin(t * 0.14 + 4 * i) * 4.7
       m.visible = name !== 'city' || i >= 17
@@ -305,4 +339,8 @@ export async function theatre(scene, ink, rnd) {
     }
     return name
   }
+  render.index = indexAt
+  render.ready = (t) => maps.has(cues[indexAt(t)][1])
+  render.load = load
+  return render
 }

@@ -5,7 +5,7 @@
   "scripts": {
     "start": "vite --host localhost",
     "build": "vite build --base=./",
-    "test": "npm run build && node tests/xr.mjs && node tests/check.mjs && node tests/stereo.mjs"
+    "test": "npm run build && node tests/xr.mjs && node tests/check.mjs && node tests/startup.mjs && node tests/stereo.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

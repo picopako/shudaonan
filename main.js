@@ -1,3 +1,4 @@
+import { batch } from './loading.js'
 import * as T from 'three'
 import { installXR } from './xr/pico.mjs'
 import { surroundings } from './sound.js'
@@ -30,12 +31,64 @@ let yaw = 0,
 const recital = $('recital')
 const ambience = surroundings()
 let suspended = false
+let pending = null,
+  lastFrame = 0,
+  audioWaiting = false,
+  audioTimeout
+function waitForScene() {
+  if (update.ready(t)) {
+    pending = null
+    return
+  }
+  const index = update.index(t)
+  if (pending?.index === index) return
+  const task = update.load(index)
+  const current = { index, progress: task.progress }
+  pending = current
+  sync()
+  task.promise.then(
+    () => {
+      if (current !== pending) return
+      pending = null
+      sync()
+    },
+    (err) => {
+      if (current !== pending) return
+      current.error = err.message
+      play(false)
+    },
+  )
+}
+function clearAudioWait() {
+  clearTimeout(audioTimeout)
+  audioWaiting = false
+}
+function audioFailed() {
+  clearAudioWait()
+  play(false)
+  notify('朗诵加载失败，请点播放重试')
+}
+recital.onplaying = clearAudioWait
+recital.onwaiting = () => {
+  if (!playing || pending || recital.paused) return
+  clearAudioWait()
+  audioWaiting = true
+  audioTimeout = setTimeout(audioFailed, 30000)
+}
+recital.onerror = () => {
+  if (active && playing) audioFailed()
+}
 function sync() {
-  const run = active && playing && !modal && !xr?.menu && !suspended
+  const run = active && playing && !pending && !modal && !xr?.menu && !suspended
   ambience.enable(run && !muted)
   if (!run) {
+    clearAudioWait()
     recital.pause()
     return
+  }
+  if (recital.error) {
+    recital.load()
+    recital.currentTime = t
   }
   if (recital.paused)
     recital.play().catch((error) => {
@@ -88,11 +141,17 @@ function play(on) {
 }
 function visit(value, run = true) {
   t = T.MathUtils.clamp(value, 0, length)
+  waitForScene()
   recital.currentTime = t
   yaw = pitch = 0
   play(run && t < length)
 }
 function toggle() {
+  if (pending?.error) {
+    pending = null
+    visit(t)
+    return
+  }
   if (t >= length) visit(0)
   else play(!playing)
 }
@@ -104,6 +163,7 @@ function begin(value = 0) {
   }
   ambience.open()
   active = true
+  if (!update.ready(lastFrame)) lastFrame = value
   $('cover').hidden = true
   $('tour').hidden = false
 
@@ -223,12 +283,21 @@ function showVerse() {
   const index = chapter(t),
     line = spokenVerse(t)
   const end = t >= length
-  const label = end ? '卷终 · 蜀道难' : numerals[index] + ' · ' + chapters[index][0]
-  if (prev !== line + label) {
+  let label = end ? '卷终 · 蜀道难' : numerals[index] + ' · ' + chapters[index][0]
+  let message = line
+  if (pending) {
+    const { fraction, retry } = pending.progress()
+    label =
+      chapters[index][0] +
+      ' · ' +
+      (pending.error ? '加载失败' : (retry ? '重试中 ' : '加载中 ') + Math.floor(fraction * 100) + '%')
+    if (pending.error) message = xr.active ? '请捏合或按扳机重试' : '请点播放重试'
+  } else if (audioWaiting) label += ' · 朗诵缓冲中'
+  if (prev !== message + label) {
     if (end) icon('toggle', 'play', '再游一次')
-    prev = line + label
+    prev = message + label
     $('scene').textContent = label
-    $('line').textContent = line
+    $('line').textContent = message
     ctx.clearRect(0, 0, 1536, 216)
     const shade = ctx.createLinearGradient(0, 0, 1536, 0)
     shade.addColorStop(0, '#0d191c00')
@@ -244,7 +313,7 @@ function showVerse() {
     ctx.font = '40px Brush,serif'
     ctx.fillText(label, 768, 56)
     ctx.font = '72px Brush,serif'
-    for (let i = 0; i < 3; i++) ctx.fillText(line, 768, 157, 1460)
+    for (let i = 0; i < 3; i++) ctx.fillText(message, 768, 157, 1460)
     map.needsUpdate = true
   }
   if (xr.active) return
@@ -265,7 +334,9 @@ function loop(now, frame) {
     sync()
   }
   if (playing && !recital.paused) t = Math.min(length, recital.currentTime)
-  update(t, camera, yaw, pitch, xr.active)
+  if (!update.ready(t) && !pending) waitForScene()
+  if (!pending) lastFrame = t
+  update.draw(lastFrame, camera, yaw, pitch, xr.active)
   if (!xr.active) ambience.look(camera.quaternion)
   if (playing && !recital.paused) ambience.play(t)
   showVerse()
@@ -277,8 +348,43 @@ function loop(now, frame) {
 async function setup() {
   renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: false })
   resize()
-  await document.fonts.load('40px Brush', '嚱')
-  update = await landscape(scene)
+  const loader = batch()
+  let brushReady = false
+  const refresh = () => {
+    const { fraction, retry } = loader.progress()
+    const value = Math.floor(4 + fraction * 90 + (brushReady ? 4 : 0))
+    $('phase').textContent = retry
+      ? '网络较慢，正在重试'
+      : fraction < 1
+        ? '载入 · ' + chapters[chapter(opening)][0]
+        : brushReady
+          ? '绘制山水'
+          : '载入书法字体'
+    $('percent').textContent = value + '%'
+    $('meter').value = value
+  }
+  window.startLoading()
+  refresh()
+  const tick = setInterval(refresh, 100)
+  let timeout
+  try {
+    const font = Promise.race([
+      document.fonts.load('40px Brush', '嚱'),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(Error('字体加载超时')), 25000)
+      }),
+    ]).then(() => {
+      brushReady = true
+    })
+    const [land] = await Promise.all([landscape(scene, opening, loader), font])
+    update = land
+    lastFrame = opening
+    $('meter').value = 100
+    $('percent').textContent = '100%'
+  } finally {
+    clearInterval(tick)
+    clearTimeout(timeout)
+  }
   xr = installXR(T, renderer, scene, camera, {
     title: '蜀道难 · 李白',
     colors: ['#212d29', '#e9b06b', '#fff2d9'],
@@ -324,13 +430,19 @@ async function setup() {
       if (v.toggle) toggle()
     },
   })
+  $('loading').hidden = true
+  $('start').hidden = false
+  document.querySelector('#cover nav').hidden = false
   $('start').disabled = false
   $('start').lastChild.textContent = opening ? '从 ' + fmt(opening) + ' 开始' : '开始漫游'
   renderer.setAnimationLoop(loop)
 }
-$('start').disabled = true
-$('start').lastChild.textContent = '山水入卷…'
-setup().catch((err) => {
-  console.error(err)
-  notify('加载山水失败，请刷新重试')
-})
+setup()
+  .then(() => {
+    recital.preload = 'auto'
+    update.refine()
+  })
+  .catch((err) => {
+    console.error(err)
+    window.bootFailed(!renderer ? '无法启动 WebGL 2，请检查硬件加速' : err.message || '山水加载失败')
+  })

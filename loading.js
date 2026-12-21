@@ -68,6 +68,12 @@ export function batch() {
         return new Uint8Array(await blob.arrayBuffer())
       })
     },
+    audio(url) {
+      return load(url, (blob) => {
+        if (!blob.size || !blob.type.startsWith('audio/')) throw Error('朗诵数据异常')
+        return blob
+      })
+    },
     json(url) {
       return load(url, async (blob) => JSON.parse(await blob.text()))
     },

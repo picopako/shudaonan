@@ -1,8 +1,29 @@
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { preview } from 'vite'
+import { readFileSync } from 'node:fs'
 
-const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
+// Reproduce a static host that ignores Range. Leave the native audio stream
+// open so Chrome cannot seek, then release the full download separately.
+let ignoreRange = false,
+  finishDownload
+const server = await preview({
+  preview: { host: '127.0.0.1', port: 0 },
+  plugins: [
+    {
+      name: 'partial-audio',
+      configurePreviewServer(server) {
+        server.middlewares.use('/recital.mp3', (req, res, next) => {
+          if (!ignoreRange) return next()
+          const bytes = readFileSync('dist/recital.mp3')
+          res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': bytes.length })
+          res.write(bytes.subarray(0, 256000))
+          if (!req.headers.range) finishDownload = () => res.end(bytes.subarray(256000))
+        })
+      },
+    },
+  ],
+})
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
   const url = server.resolvedUrls.local[0]
@@ -95,12 +116,30 @@ try {
   await loaded('上有')
   assert(requested.includes('crown.webp'))
   assert(!requested.includes('dawn.webp'))
+  ignoreRange = true
+  await page.goto(url, { waitUntil: 'domcontentloaded' })
+  await page.click('#start')
+  await page.waitForFunction(() => document.querySelector('#recital').currentTime > 0.1)
+  assert.equal(await page.locator('#recital').evaluate((a) => a.seekable.end(0)), 0)
+  await seek(44.5)
+  await page.waitForFunction(() => document.querySelector('#scene').textContent.includes('朗诵缓冲中 5%'))
+  await seek(50)
+  finishDownload()
+  await loaded('上有')
+  await page.waitForFunction(() => document.querySelector('#recital').currentTime > 50.1)
+  await seek(1)
+  await page.waitForFunction(() => {
+    const a = document.querySelector('#recital')
+    return !a.paused && a.currentTime > 1.1 && a.currentTime < 3
+  })
   await page.route('**/assets/*.js', (r) => r.abort())
   await page.goto(url, { waitUntil: 'domcontentloaded' })
   await page.waitForSelector('#retry')
   assert.match(await page.locator('#phase').innerText(), /程序下载失败/)
   assert.deepEqual(errors, [])
-  console.log('Progress, first-scene loading, seek interruption, failure, retry and deep link passed')
+  console.log(
+    'Progress, first-scene loading, seek interruption, failure, retry, deep link and streaming audio seek passed',
+  )
 } finally {
   await browser.close()
   server.httpServer.close()

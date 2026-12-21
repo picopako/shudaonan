@@ -30,6 +30,35 @@ let yaw = 0,
   noticeTimer
 const recital = $('recital')
 const ambience = surroundings()
+// Some static hosts return 200 even for byte ranges. Chrome then clamps
+// every nonzero seek to 0 while streaming. Keep streaming for normal play,
+// and switch once to a seekable local copy only when a jump needs it.
+const audioURL = recital.src
+let audioDownload = null,
+  audioError = false
+function positionAudio() {
+  if (audioDownload) return
+  const ranges = recital.seekable
+  if (!t || recital.src.startsWith('blob:') || (ranges.length && ranges.start(0) <= t && t <= ranges.end(0))) {
+    recital.currentTime = t
+    return
+  }
+  const loader = batch()
+  audioDownload = loader
+  recital.pause()
+  recital.removeAttribute('src')
+  recital.load()
+  loader.audio(audioURL).then((blob) => {
+    recital.onloadedmetadata = () => {
+      recital.onloadedmetadata = null
+      audioDownload = null
+      recital.currentTime = t
+      sync()
+    }
+    recital.src = URL.createObjectURL(blob)
+    recital.load()
+  }, audioFailed)
+}
 let suspended = false
 let pending = null,
   lastFrame = 0,
@@ -65,8 +94,9 @@ function clearAudioWait() {
 }
 function audioFailed() {
   clearAudioWait()
+  audioDownload = null
+  audioError = true
   play(false)
-  notify('朗诵加载失败，请点播放重试')
 }
 recital.onplaying = clearAudioWait
 recital.onwaiting = () => {
@@ -76,10 +106,10 @@ recital.onwaiting = () => {
   audioTimeout = setTimeout(audioFailed, 30000)
 }
 recital.onerror = () => {
-  if (active && playing) audioFailed()
+  if (audioDownload || (active && playing)) audioFailed()
 }
 function sync() {
-  const run = active && playing && !pending && !modal && !xr?.menu && !suspended
+  const run = active && playing && !pending && !audioDownload && !audioError && !modal && !xr?.menu && !suspended
   ambience.enable(run && !muted)
   if (!run) {
     clearAudioWait()
@@ -87,8 +117,8 @@ function sync() {
     return
   }
   if (recital.error) {
-    recital.load()
-    recital.currentTime = t
+    audioFailed()
+    return
   }
   if (recital.paused)
     recital.play().catch((error) => {
@@ -142,12 +172,17 @@ function play(on) {
 function visit(value, run = true) {
   t = T.MathUtils.clamp(value, 0, length)
   waitForScene()
-  recital.currentTime = t
+  if (audioError || recital.error) {
+    audioError = false
+    recital.onloadedmetadata = null
+    recital.src = audioURL
+  }
+  positionAudio()
   yaw = pitch = 0
   play(run && t < length)
 }
 function toggle() {
-  if (pending?.error) {
+  if (pending?.error || audioError) {
     pending = null
     visit(t)
     return
@@ -292,6 +327,12 @@ function showVerse() {
       ' · ' +
       (pending.error ? '加载失败' : (retry ? '重试中 ' : '加载中 ') + Math.floor(fraction * 100) + '%')
     if (pending.error) message = xr.active ? '请捏合或按扳机重试' : '请点播放重试'
+  } else if (audioError) {
+    label += ' · 朗诵加载失败'
+    message = xr.active ? '请捏合或按扳机重试' : '请点播放重试'
+  } else if (audioDownload) {
+    const { fraction, retry } = audioDownload.progress()
+    label += (retry ? ' · 朗诵重试中 ' : ' · 朗诵缓冲中 ') + Math.floor(fraction * 100) + '%'
   } else if (audioWaiting) label += ' · 朗诵缓冲中'
   if (prev !== message + label) {
     if (end) icon('toggle', 'play', '再游一次')

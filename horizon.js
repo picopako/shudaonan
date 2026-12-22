@@ -99,8 +99,8 @@ export async function horizon(loader, name, back) {
   const w = stairs ? 2.94 : 2.51,
     h = (w * front.map.image.height) / front.map.image.width
   const wide = ['moonlight', 'dawn', 'west', 'city'].includes(name)
-  const n = 384,
-    m = 126
+  const n = 192,
+    m = 72
   const geo = new T.PlaneGeometry(1, 1, n, m)
   const { position: pos, uv } = geo.attributes
   const ret = new T.BufferAttribute(new Float32Array(pos.count * 3), 3)
@@ -171,7 +171,7 @@ export const horizonColour = `
     if(abs(ridge)<.54){
       vec2 sceneUV=vec2(abs(st.x-.5),st.y);
       float drift=wash(sceneUV*vec2(16.,9.)+vec2(clock*.012,0.));
-      float cut=ridge+.14*(wash(sceneUV*vec2(18.,11.))-.5)+.045*(wash(sceneUV*vec2(46.,25.))-.5);
+      float cut=ridge+.14*(drift-.5)+.04*(noise(sceneUV*vec2(48.,28.))-.5);
       vec3 daylight=textureLod(painting,st,7.).rgb;
       vec3 duskLight=clamp(textureLod(returnView,rear,7.).rgb*rearGain+rearBias,0.,1.2);
       vec3 rockA=textureLod(painting,st,4.).rgb;

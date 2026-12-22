@@ -56,6 +56,9 @@ export function installXR(T, renderer, scene, base, opts) {
     origin = vector(),
     facing = vector()
   const rot = new T.Quaternion(),
+    subQuat = new T.Quaternion(),
+    targetQuat = new T.Quaternion(),
+    subEuler = new T.Euler(0, 0, 0, 'YXZ'),
     up = new T.Vector3(0, 1, 0)
   const palm = createPalmMenu(),
     focus = timer(),
@@ -452,7 +455,6 @@ export function installXR(T, renderer, scene, base, opts) {
     }
     opts.headpose?.(view.orientation, state.turn)
     viewer.copy(view.position)
-    if (opts.subtitle) place(opts.subtitle, view, 0, -0.75, -2.2)
     state.dt = last ? Math.min(0.05, Math.max(0, (now - last) / 1000)) : 0
     if (now - last > 550 || last > now) {
       clearInput()
@@ -466,7 +468,18 @@ export function installXR(T, renderer, scene, base, opts) {
         forward.set(0, 0, 1),
         point.subVectors(viewer, seal.position).normalize(),
       )
+      subEuler.setFromQuaternion(view.orientation, 'YXZ')
+      subEuler.z = 0
+      subQuat.setFromEuler(subEuler)
       initPose = false
+    }
+    if (opts.subtitle) {
+      subEuler.setFromQuaternion(view.orientation, 'YXZ')
+      subEuler.z = 0
+      targetQuat.setFromEuler(subEuler)
+      subQuat.slerp(targetQuat, 1 - Math.exp(-7.5 * (state.dt || 0.016)))
+      opts.subtitle.quaternion.copy(subQuat)
+      opts.subtitle.position.set(0, -0.72, -2.2).applyQuaternion(subQuat).add(viewer)
     }
     const sources = Array.from(session.inputSources)
     const { pointer, active, changed } = controllers.sample(now, frame, reference, sources, controllerSelect)

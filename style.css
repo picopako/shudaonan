@@ -593,3 +593,16 @@ label {
 #percent:empty {
   display: none;
 }
+#version {
+  position: fixed;
+  right: var(--margin);
+  bottom: max(env(safe-area-inset-bottom), 14px);
+  font: 600 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+  color: #4a3125d0;
+  background: #fff4e3cc;
+  border: 1px solid #493f3238;
+  border-radius: 999px;
+  padding: 5px 10px;
+  pointer-events: none;
+}

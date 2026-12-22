@@ -36,19 +36,25 @@ const ambience = surroundings()
 const audioURL = recital.src
 let audioDownload = null,
   audioError = false,
-  audioTarget = null
+  audioTarget = null,
+  switchingAudio = false
 function downloadSeekableAudio() {
   if (audioDownload) return
   audioTarget = null
+  audioError = false
+  switchingAudio = true
   const loader = batch()
   audioDownload = loader
   recital.pause()
   recital.removeAttribute('src')
   recital.load()
   loader.audio(audioURL).then((blob) => {
+    if (audioDownload !== loader) return
     recital.onloadedmetadata = () => {
       recital.onloadedmetadata = null
+      switchingAudio = false
       audioDownload = null
+      audioError = false
       audioTarget = t
       recital.currentTime = t
       sync()
@@ -72,6 +78,7 @@ function positionAudio() {
   downloadSeekableAudio()
 }
 recital.onseeked = () => {
+  if (switchingAudio || audioDownload) return
   if (audioTarget !== null && audioTarget > 0.5 && Math.abs(recital.currentTime - audioTarget) > 1.5) {
     if (!recital.src.startsWith('blob:')) {
       downloadSeekableAudio()
@@ -117,18 +124,20 @@ function clearAudioWait() {
 }
 function audioFailed() {
   clearAudioWait()
+  switchingAudio = false
   audioDownload = null
   audioError = true
   play(false)
 }
 recital.onplaying = clearAudioWait
 recital.onwaiting = () => {
-  if (!playing || pending || recital.paused) return
+  if (!playing || pending || recital.paused || switchingAudio || audioDownload) return
   clearAudioWait()
   audioWaiting = true
   audioTimeout = setTimeout(audioFailed, 30000)
 }
 recital.onerror = () => {
+  if (switchingAudio || !recital.getAttribute('src')) return
   if (audioDownload || (active && playing)) audioFailed()
 }
 function sync() {
@@ -151,6 +160,11 @@ function sync() {
     })
 }
 recital.onended = () => {
+  if (switchingAudio || audioDownload) return
+  if (recital.currentTime < length - 2 && !recital.src.startsWith('blob:')) {
+    downloadSeekableAudio()
+    return
+  }
   t = length
   play(false)
 }
@@ -169,7 +183,9 @@ const subtitle = new T.Mesh(
   new T.MeshBasicMaterial({ map, transparent: true, depthTest: false, depthWrite: false }),
 )
 subtitle.renderOrder = 9900
+subtitle.frustumCulled = false
 subtitle.visible = false
+if ($('version')) $('version').textContent = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'
 function notify(text) {
   $('notice').hidden = false
   $('notice').textContent = text

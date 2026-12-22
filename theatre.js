@@ -190,13 +190,11 @@ export async function theatre(scene, ink, rnd, opening, first) {
     const view = maps.get(name)
     if (previous !== index) {
       for (const [id, mesh] of maps) {
-        if (mesh.visible && mesh !== view) {
-          mesh.material.uniforms.painting.value.dispose()
-          mesh.material.uniforms.returnView.value.dispose()
-        }
         mesh.visible = mesh === view
         if (!mesh.visible && maps.size > 4 && id !== cues[index + 1]?.[1]) {
           scene.remove(mesh)
+          mesh.material.uniforms.painting.value.dispose()
+          mesh.material.uniforms.returnView.value.dispose()
           mesh.geometry.dispose()
           mesh.material.dispose()
           maps.delete(id)

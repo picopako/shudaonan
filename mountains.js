@@ -26,7 +26,7 @@ function range(data, N) {
   return g
 }
 function crag(seed) {
-  const g = new T.SphereGeometry(1, 68, 45)
+  const g = new T.SphereGeometry(1, 28, 18)
   const a = g.attributes.position
   for (let i = 0; i < a.count; i++) {
     const y = a.getY(i),
@@ -81,7 +81,7 @@ export async function landscape(scene, opening, loader) {
   const stones = Array.from({ length: 6 }, (_, i) => crag(i * 0.96))
   const rock = (parent, x, y, z, w, h, d = w * 0.86) =>
     object(parent, stones[Math.floor(rnd() * 6)], ink.stone, V(x, y, z), w, h, d, rnd() * 5)
-  const ridges = maps.map((m) => range(m, 138))
+  const ridges = maps.map((m) => range(m, 40))
   const land = new T.Group()
   scene.add(land)
   land.scale.setScalar(3.2)

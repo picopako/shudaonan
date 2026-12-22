@@ -481,7 +481,7 @@ async function setup() {
   xr = installXR(T, renderer, scene, camera, {
     title: '蜀道难 · 李白',
     colors: ['#212d29', '#e9b06b', '#fff2d9'],
-    hint: '翻掌唤出菜单 · 右捏播放或暂停 · 左捏切换下一章',
+    hint: '翻掌唤出菜单 · 右捏播放或暂停 · 菜单内切换章节',
     controllerHint: '扳机播放或暂停 · A / X 开关菜单',
     icon: 'M-36 21 L-16 -6 L-8 4 L8 -27 L36 21 Z M-6 21 L8 -2 L23 21',
     actions: [
@@ -519,7 +519,6 @@ async function setup() {
     release: resetInput,
     subtitle,
     input(v) {
-      if (v.advance) skip()
       if (v.toggle) toggle()
     },
   })

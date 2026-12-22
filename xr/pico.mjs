@@ -468,13 +468,15 @@ export function installXR(T, renderer, scene, base, opts) {
         forward.set(0, 0, 1),
         point.subVectors(viewer, seal.position).normalize(),
       )
-      subEuler.setFromQuaternion(view.orientation, 'YXZ')
+      targetQuat.set(view.orientation.x, view.orientation.y, view.orientation.z, view.orientation.w)
+      subEuler.setFromQuaternion(targetQuat, 'YXZ')
       subEuler.z = 0
       subQuat.setFromEuler(subEuler)
       initPose = false
     }
     if (opts.subtitle) {
-      subEuler.setFromQuaternion(view.orientation, 'YXZ')
+      targetQuat.set(view.orientation.x, view.orientation.y, view.orientation.z, view.orientation.w)
+      subEuler.setFromQuaternion(targetQuat, 'YXZ')
       subEuler.z = 0
       targetQuat.setFromEuler(subEuler)
       subQuat.slerp(targetQuat, 1 - Math.exp(-7.5 * (state.dt || 0.016)))

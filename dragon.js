@@ -131,20 +131,20 @@ export async function dragons(loader, ink) {
       dir = V(),
       joint = V()
     group.userData.move = (t) => {
-      const beat = (t - 50) * (2.87 + 0.34 * sin(phase)) + phase + 0.46
+      const beat = (t - 50) * (1.35 + 0.16 * sin(phase)) + phase + 0.46
       center.set(-0.392, 0, 0)
       head.position.set(-0.414, 0, 0.031)
       head.scale.setScalar(1.19)
-      head.rotation.set(0.04 * sin(beat), 0.042 * cos(beat), 0.114 * sin(beat - 0.36))
+      head.rotation.set(0.02 * sin(beat), 0.025 * cos(beat), 0.055 * sin(beat - 0.3))
       dorsal.copy(up)
       for (let j = 0; j <= segments; j++) {
         const u = j / segments,
-          w = beat - u * (10.75 + 1.54 * sin(phase))
+          w = beat - u * (7.6 + 0.9 * sin(phase))
         const pitch =
-          (0.77 + 0.11 * cos(phase)) * sin(w) * (0.19 + 0.81 * T.MathUtils.smoothstep(u, 0, 0.16)) +
-          0.19 * sin(w * 1.54 + phase) +
-          0.132 * cos(beat * 0.67 - 7 * u)
-        const yaw = 0.51 * cos(w * 0.59 + phase)
+          (0.46 + 0.07 * cos(phase)) * sin(w) * (0.16 + 0.84 * T.MathUtils.smoothstep(u, 0, 0.2)) +
+          0.085 * sin(w * 1.32 + phase) +
+          0.055 * cos(beat * 0.55 - 5.2 * u)
+        const yaw = 0.28 * cos(w * 0.62 + phase)
         tangent.set(cos(pitch) * cos(yaw), sin(pitch), cos(pitch) * sin(yaw))
         if (j) center.addScaledVector(tangent, 0.976 / segments)
         out.crossVectors(tangent, dorsal).normalize()
@@ -169,7 +169,7 @@ export async function dragons(loader, ink) {
             .copy(center)
             .addScaledVector(dorsal, radius * 0.87 + spines)
             .addScaledVector(tangent, l * (0.025 + 0.034 * u ** 6))
-            .addScaledVector(out, l * 0.007 * sin(j * 0.91 - beat))
+            .addScaledVector(out, l * 0.005 * sin(j * 0.75 - beat))
           peak.setXYZ(j + (3 - layer) * (segments + 1), joint.x, joint.y, joint.z)
         }
         if (j === 14 || j === 18 || j === 60 || j === 64) {
@@ -179,7 +179,7 @@ export async function dragons(loader, ink) {
             .copy(center)
             .addScaledVector(out, radius * (index % 2 ? 0.78 : -0.78))
             .addScaledVector(dorsal, -radius * 0.45)
-          leg.rotation.z = 0.44 * sin(beat + index) + 0.32 * pitch + (index < 2 ? -0.29 : 0.5)
+          leg.rotation.z = 0.22 * sin(beat + index) + 0.24 * pitch + (index < 2 ? -0.25 : 0.42)
         }
         if (j === 11) group.userData.yoke.copy(center).addScaledVector(out, radius)
       }

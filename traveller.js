@@ -54,9 +54,9 @@ export function traveller(parent, ink, path) {
       {},
       `
     float k=1.-uv.y;
-    v.x=v.x*(.4+.19*k)+k*k*(.2+.16*sin(clock*3.+uv.x*3.));
-    v.y=.49-k*.97+.077*k*sin(clock*5.+uv.x*6.);
-    v.z=-.19-.44*k*k-.046*cos(uv.x*24.+k*3.+clock*3.);
+    v.x=v.x*(.4+.19*k)+k*k*(.14+.075*sin(clock*1.5+uv.x*2.6));
+    v.y=.49-k*.97+.032*k*sin(clock*2.1+uv.x*4.2);
+    v.z=-.19-.36*k*k-.024*cos(uv.x*16.+k*2.4+clock*1.7);
   `,
     ),
   )

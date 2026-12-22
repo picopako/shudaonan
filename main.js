@@ -35,14 +35,11 @@ const ambience = surroundings()
 // and switch once to a seekable local copy only when a jump needs it.
 const audioURL = recital.src
 let audioDownload = null,
-  audioError = false
-function positionAudio() {
+  audioError = false,
+  audioTarget = null
+function downloadSeekableAudio() {
   if (audioDownload) return
-  const ranges = recital.seekable
-  if (!t || recital.src.startsWith('blob:') || (ranges.length && ranges.start(0) <= t && t <= ranges.end(0))) {
-    recital.currentTime = t
-    return
-  }
+  audioTarget = null
   const loader = batch()
   audioDownload = loader
   recital.pause()
@@ -52,12 +49,38 @@ function positionAudio() {
     recital.onloadedmetadata = () => {
       recital.onloadedmetadata = null
       audioDownload = null
+      audioTarget = t
       recital.currentTime = t
       sync()
     }
     recital.src = URL.createObjectURL(blob)
     recital.load()
   }, audioFailed)
+}
+function positionAudio() {
+  if (audioDownload) return
+  const ranges = recital.seekable
+  const canSeek =
+    !t ||
+    recital.src.startsWith('blob:') ||
+    (recital.readyState >= 1 && ranges.length && ranges.start(0) <= t && t <= ranges.end(0))
+  if (canSeek) {
+    audioTarget = t
+    recital.currentTime = t
+    return
+  }
+  downloadSeekableAudio()
+}
+recital.onseeked = () => {
+  if (audioTarget !== null && audioTarget > 0.5 && Math.abs(recital.currentTime - audioTarget) > 1.5) {
+    if (!recital.src.startsWith('blob:')) {
+      downloadSeekableAudio()
+      return
+    }
+    recital.currentTime = audioTarget
+    return
+  }
+  audioTarget = null
 }
 let suspended = false
 let pending = null,
@@ -169,7 +192,7 @@ function play(on) {
   icon('toggle', on ? 'pause' : 'play', on ? '暂停' : '播放')
   sync()
 }
-function visit(value, run = true) {
+function visit(value, run = true, resetView = true) {
   t = T.MathUtils.clamp(value, 0, length)
   waitForScene()
   if (audioError || recital.error) {
@@ -178,7 +201,7 @@ function visit(value, run = true) {
     recital.src = audioURL
   }
   positionAudio()
-  yaw = pitch = 0
+  if (resetView) yaw = pitch = 0
   play(run && t < length)
 }
 function toggle() {
@@ -229,7 +252,7 @@ for (const b of document.querySelectorAll('.vr'))
 $('home').onclick = returnHome
 $('skip').onclick = skip
 $('toggle').onclick = toggle
-seek.oninput = () => visit(+seek.value, playing)
+seek.oninput = () => visit(+seek.value, playing, false)
 $('sound').onclick = () => {
   muted = !muted
   recital.muted = muted
@@ -374,7 +397,20 @@ function loop(now, frame) {
     suspended = false
     sync()
   }
-  if (playing && !recital.paused) t = Math.min(length, recital.currentTime)
+  if (playing && !recital.paused && !recital.seeking && !pending && !audioDownload && !audioError) {
+    if (audioTarget !== null) {
+      if (Math.abs(recital.currentTime - audioTarget) <= 1.5) {
+        audioTarget = null
+        t = Math.min(length, recital.currentTime)
+      } else if (audioTarget > 0.5 && recital.currentTime < 0.5 && !recital.src.startsWith('blob:')) {
+        downloadSeekableAudio()
+      }
+    } else if (t > 2 && recital.currentTime < 0.5 && !recital.src.startsWith('blob:')) {
+      downloadSeekableAudio()
+    } else {
+      t = Math.min(length, recital.currentTime)
+    }
+  }
   if (!update.ready(t) && !pending) waitForScene()
   if (!pending) lastFrame = t
   update.draw(lastFrame, camera, yaw, pitch, xr.active)

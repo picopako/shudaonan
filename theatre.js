@@ -7,27 +7,6 @@ import { V } from './sets.js'
 const { sin, cos, PI } = Math
 const ramp = (t, a, b) => T.MathUtils.smoothstep(t, a, b)
 
-// Small joint movements in world space, anchored to the painted subjects.
-// Coordinates here are in the original artwork, before projection.
-const gestures = {
-  gate: `
-    float mantle=(1.-smoothstep(.007,.065,length((uv-vec2(.684,.443))*vec2(1.,.55))))*smoothstep(.62,.704,uv.x);
-    float banner=smoothstep(.89,.975,uv.x)*smoothstep(.49,.61,uv.y)*(1.-smoothstep(.79,.91,uv.y));
-    float wind=sin(uv.x*81.-clock*5.3+2.*sin(uv.y*21.+clock*2.3));
-    v.y+=.125*wind*(mantle+banner);v.z+=.32*(mantle+banner)*sin(clock*4.-uv.x*48.);
-  `,
-  gibbon: `
-    float reach=(1.-smoothstep(.025,.078,abs(uv.x-.675)))*(1.-smoothstep(.48,.85,uv.y))*smoothstep(.41,.5,uv.y);
-    v.x+=reach*.47*sin(clock*2.93); v.z+=reach*.29*cos(clock*2.93);v.y+=reach*.078*cos(clock*5.86);
-  `,
-  tiger: `
-    float chest=1.-smoothstep(.05,.175,length(uv-vec2(.23,.694)));
-    v.y+=chest*.072*sin(clock*3.7);v.z+=chest*.118*sin(clock*3.7);
-    float neck=1.-smoothstep(.018,.116,length(uv-vec2(.687,.68)));
-    v.x+=neck*.19*sin(clock*2.1); v.y+=neck*.122*cos(clock*3.3);
-  `,
-}
-
 // Each entry specifies the principal view and its reverse panorama.
 // Both eyes see the same closed surface around the observer.
 const cues = [
@@ -55,43 +34,43 @@ const cues = [
   [188, 'west', 'scarlet'],
 ]
 async function topography(ink, loader, name, reverse) {
-  const { geo, map, farMap } = await horizon(loader, name, reverse)
+  const { geo, map, farMap, tone } = await horizon(loader, name, reverse)
   const mat = ink.paint(
     horizonColour +
       `
-    // Advect the water twice, half a cycle apart. Rock and bank masks stay in place.
+    // Advect only bright water/spray regions smoothly; keep rocks, banks and pines stationary.
     #ifdef FOAM
-      float wet=smoothstep(.018,.135,art.g-art.r)*smoothstep(.17,.46,art.b);
-      vec2 flow=vec2(.019*sin(localUV.y*18.+localUV.x*4.+.6*clock),.031);
+      float wet=smoothstep(.035,.16,art.b-art.r)*smoothstep(.30,.62,art.b)*(1.-smoothstep(.04,.15,art.g-art.b));
+      vec2 flow=vec2(.008*sin(localUV.y*12.+localUV.x*3.+.35*clock),.015);
       #ifdef CASCADE
-        float spray=smoothstep(.50,.88,art.g)*smoothstep(.25,.56,localUV.y)*(1.-smoothstep(.90,1.,localUV.y));
+        float whiteWater=smoothstep(.60,.88,art.r)*smoothstep(.64,.90,art.g)*smoothstep(.64,.90,art.b);
+        float spray=whiteWater*smoothstep(.20,.50,localUV.y)*(1.-smoothstep(.88,.98,localUV.y));
         wet=max(wet,spray);
-        flow=mix(flow,vec2(.004*sin(localUV.x*42.),.095),spray);
+        flow=mix(flow,vec2(.002*sin(localUV.x*26.),.038),spray);
       #endif
-      flow*=.66+.63*noise(localUV*36.);
-      float phase=fract(clock*1.23+noise(localUV*8.)*.23);
+      wet*=(1.-seamVeil);
+      flow*=.7+.45*noise(localUV*28.);
+      float phase=fract(clock*.62+noise(localUV*7.)*.2);
       vec3 a1=sampleView(ridge,localUV+flow*(phase-.5)).rgb;
       vec3 a2=sampleView(ridge,localUV+flow*(fract(phase+.5)-.5)).rgb;
       vec3 foam=mix(a2,a1,1.-abs(phase*2.-1.));
-      vec2 wave=localUV*vec2(144.,95.)+flow*clock*vec2(19.,100.);
-      col+=wet*((foam-art)*.87+vec3(.82,.95,1.)*(smoothstep(.51,.8,wash(wave))*.29-.046));
+      vec2 wave=localUV*vec2(110.,72.)+flow*clock*vec2(12.,58.);
+      col+=wet*((foam-art)*.55+vec3(.82,.94,1.)*(smoothstep(.56,.84,wash(wave))*.16-.02));
     #endif
     #ifdef LIGHTS
-      float flame=smoothstep(.26,.73,art.r-art.b)*smoothstep(.48,.92,art.r)*(1.-smoothstep(.54,.85,localUV.y));
-      float flutter=noise(floor(localUV*vec2(185.,83.))+vec2(0.,clock*5.));
-      col+=vec3(1.,.53,.13)*flame*(.18+.72*flutter+.19*sin(clock*4.+localUV.x*321.));
-      vec2 smoke=localUV*vec2(53.,11.)+vec2(-clock*.47,-clock*.81);
-      float plume=wash(smoke+wash(smoke*.47)*2.);
-      col+=vec3(.24,.165,.109)*smoothstep(.53,.78,plume)*(1.-abs(localUV.y-.47)*1.8);
+      float flame=smoothstep(.30,.75,art.r-art.b)*smoothstep(.58,.94,art.r)*(1.-smoothstep(.52,.78,localUV.y));
+      float glow=.55+.28*sin(clock*1.9+localUV.x*97.+localUV.y*41.)+.17*noise(floor(localUV*vec2(96.,48.))+vec2(0.,clock*1.2));
+      col+=vec3(1.,.55,.16)*flame*glow*.38*(1.-seamVeil);
     #endif
     #ifdef CANAL
-      float canalX=ridge>0.?.529:.714;
-      float ripple=sin(localUV.y*637.+2.2*clock+wash(localUV*vec2(39.,154.)-clock*.82)*7.);
-      float lake=(1.-smoothstep(.046,.10,abs(localUV.x-canalX)))*(1.-smoothstep(.29,.48,localUV.y));
-      col+=lake*(art.r*.12*ripple+sampleView(ridge,localUV+vec2(.001,.005)*ripple).rgb-art);
+      float canalX=ridge>0.?.471:.714;
+      float ripple=sin(localUV.y*280.+1.4*clock+wash(localUV*vec2(24.,82.)-clock*.45)*4.5);
+      float waterTone=smoothstep(.24,.58,art.r+art.g*.5)*(1.-smoothstep(.46,.72,art.g-art.b+.3));
+      float lake=(1.-smoothstep(.04,.095,abs(localUV.x-canalX)))*(1.-smoothstep(.24,.44,localUV.y))*waterTone*(1.-seamVeil);
+      col+=lake*vec3(.98,.78,.46)*(.035+.045*ripple);
     #endif
     #ifdef STARS
-      col+=vec3(1.,.83,.59)*smoothstep(.57,.91,art.r)*smoothstep(.46,.72,localUV.y)*(.37*sin(clock*2.2+351.*localUV.x));
+      col+=vec3(1.,.86,.64)*smoothstep(.64,.94,art.r)*smoothstep(.48,.74,localUV.y)*(.22*sin(clock*1.4+210.*localUV.x))*(1.-seamVeil);
     #endif
   `,
     {
@@ -108,17 +87,22 @@ async function topography(ink, loader, name, reverse) {
         ...(['city', 'pass', 'lanterns', 'gate', 'qingni', 'switchback'].includes(name) ? { LIGHTS: 1 } : {}),
       },
     },
-    'backUV=opposite; if(opposite.z<-.1){' + (gestures[name] || '') + '}',
+    'backUV=opposite;',
   )
   mat.uniforms = {
     ...ink.uniforms,
     painting: { value: map },
     returnView: { value: farMap },
     grade: { value: new T.Vector3(1, 1, 1) },
+    rearSkyGain: { value: tone.skyGain },
+    rearSkyBias: { value: tone.skyBias },
+    rearGroundGain: { value: tone.groundGain },
+    rearGroundBias: { value: tone.groundBias },
+    seamMist: { value: tone.seamMist },
   }
   mat.vertexShader = 'attribute vec3 opposite; varying vec3 backUV;\n' + mat.vertexShader
   mat.fragmentShader =
-    `uniform sampler2D painting,returnView;uniform vec3 grade; varying vec3 backUV;
+    `uniform sampler2D painting,returnView;uniform vec3 grade,rearSkyGain,rearSkyBias,rearGroundGain,rearGroundBias,seamMist; varying vec3 backUV;
     vec4 sampleView(float r,vec2 uv){return r>0.?texture2D(returnView,uv):texture2D(painting,uv);}
   ` + mat.fragmentShader
   const mesh = new T.Mesh(geo, mat)
@@ -232,24 +216,24 @@ export async function theatre(scene, ink, rnd, opening, first) {
     }
     effects.get(name)?.animate(t, true)
     const eye = camera.position
-    eye.set(0.41 * sin(PI * a), 0, 1 - q * 2.1)
+    eye.set(0.18 * sin(PI * a), 0, 0.48 - q * 0.96)
     let tilt = 0,
       turn = 0
     if (name === 'dawn') {
-      tilt = -0.028 + 0.049 * q
-      turn = 0.005 - 0.105 * q
+      tilt = -0.02 + 0.036 * q
+      turn = 0.004 - 0.068 * q
     }
-    if (name === 'barrier') tilt = 0.058 - 0.14 * q
+    if (name === 'barrier') tilt = 0.042 - 0.096 * q
     if (name === 'stairs') {
       const lift = ramp(t, 42.5, 48)
-      const tremor = xr ? 0 : 0.051 * sin(t * 54) * (ramp(t, 39.6, 40.3) - ramp(t, 41, 42))
+      const tremor = xr ? 0 : 0.018 * sin(t * 28) * (ramp(t, 39.6, 40.3) - ramp(t, 41, 42))
       eye.set(
         tremor,
-        (xr ? 1.7 : 24) * lift + tremor * cos(t * 27),
-        1 - 0.68 * ramp(t, 39, 41.9) - 1.34 * lift,
+        (xr ? 1.5 : 18) * lift + tremor * cos(t * 17),
+        0.52 - 0.42 * ramp(t, 39, 41.9) - 0.86 * lift,
       )
-      tilt = 0.23 * lift
-      view.position.set(0, xr ? 9 : 19, 0)
+      tilt = 0.18 * lift
+      view.position.set(0, xr ? 8 : 15, 0)
     }
     if (name === 'dragons') {
       turn = 0.074 * (q - 0.5)
@@ -296,21 +280,21 @@ export async function theatre(scene, ink, rnd, opening, first) {
     if (xr) {
       // No forced head rotations, dolly zooms, camera shake or rapid ascents in VR.
       eye.x = 0
-      if (name !== 'stairs') eye.z = 1 - 1.6 * q
+      if (name !== 'stairs') eye.z = 0.36 - 0.72 * q
     } else if (camera.aspect < 1) {
       turn += { gibbon: -0.22, gate: -0.19, west: -0.13, moonlight: 0.04, stars: -0.18 }[name] || 0
       if (name === 'stairs' && t < 43) eye.z += 6 * (1 - ramp(t, 41, 43))
     }
-    if (name === 'city') eye.z = 0.32 - 0.19 * q
+    if (name === 'city') eye.z = 0.26 - 0.14 * q
     camera.rotation.set(pitch + (xr ? 0 : tilt), yaw + (xr ? 0 : turn), 0, 'YXZ')
     u.veil.value = Math.max(
       index === 0 ? 0 : 1 - ramp(t, start, start + 0.36),
       end === 204 ? 0 : ramp(t, end - 0.39, end),
     )
     for (const [i, m] of wisps.entries()) {
-      m.position.x = m.userData.x + sin(t * 0.14 + 4 * i) * 4.7
+      m.position.x = m.userData.x + sin(t * 0.07 + 4 * i) * 2.4
       m.visible = name !== 'city' || i >= 17
-      m.position.y = eye.y + (i < 17 ? -7 : i % 3 === 0 ? 3.6 : -1.9) + sin(t * 0.35 + i) * 0.74
+      m.position.y = eye.y + (i < 17 ? -7.4 : i % 3 === 0 ? 4.1 : -2.2) + sin(t * 0.16 + i) * 0.38
     }
     dust.visible = [
       'gate',
@@ -323,15 +307,15 @@ export async function theatre(scene, ink, rnd, opening, first) {
       'stairs',
       'qingni',
     ].includes(name)
-    dust.position.set(sin(t * 0.41) * 2, cos(t * 0.47) + eye.y, 0)
+    dust.position.set(sin(t * 0.22) * 1.1, cos(t * 0.25) * 0.6 + eye.y, 0)
     leaves.visible = ['tiger', 'gibbon', 'west'].includes(name)
     if (leaves.visible) {
-      leaves.count = name === 'tiger' ? 165 : 52
+      leaves.count = name === 'tiger' ? 110 : 40
       for (let i = 0; i < leaves.count; i++) {
         const f = t + i * 47.32
-        dummy.position.set(((f * 2.2) % 28) - 14, 8 - ((f * 1.62) % 16) + sin(f), 9 - ((i * 7.562) % 20))
-        dummy.rotation.set(f * 3, f * 1.71, f * 2.47)
-        dummy.scale.set(1, 0.12, 0.51)
+        dummy.position.set(((f * 1.25) % 28) - 14, 8 - ((f * 0.95) % 16) + 0.55 * sin(f * 0.9), 9 - ((i * 7.562) % 20))
+        dummy.rotation.set(f * 0.85, f * 0.55, f * 0.7)
+        dummy.scale.set(0.95, 0.1, 0.48)
         dummy.updateMatrix()
         leaves.setMatrixAt(i, dummy.matrix)
       }

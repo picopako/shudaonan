@@ -161,27 +161,27 @@ export function flock(scene) {
     for (const [i, bird] of pair.entries()) {
       bird.visible = active
       if (!active) continue
-      const fraction = 0.115 + (t - 93) * 0.102 - i * 0.061
-      route.getPointAt(fraction, path)
-      route.getTangentAt(fraction, direction)
-      const phase = (t - 93) * (i ? 18.3 : 17.4) + i * 1.72
-      const glide = T.MathUtils.smoothstep(sin(4.35 * t + i), -0.28, 0.62)
+      const fraction = 0.115 + (t - 93) * 0.088 - i * 0.068
+      route.getPointAt(T.MathUtils.clamp(fraction, 0, 1), path)
+      route.getTangentAt(T.MathUtils.clamp(fraction, 0, 1), direction)
+      const phase = (t - 93) * (i ? 8.1 : 7.6) + i * 1.72
+      const glide = T.MathUtils.smoothstep(sin(1.45 * t + i * 1.1), -0.18, 0.58)
       bird.position.copy(path)
-      bird.position.y += i * 0.46 + 0.045 * (1 - glide) * sin(phase - 0.82)
+      bird.position.y += i * 0.46 + 0.03 * (1 - glide) * sin(phase - 0.82)
       bird.position.z -= i * 0.63
       bird.rotation.set(
         Math.asin(direction.y),
         Math.atan2(-direction.x, -direction.z),
-        0.32 * sin(fraction * 16.3 + i * 0.22),
+        0.18 * sin(fraction * 10.5 + i * 0.22),
         'YXZ',
       )
       bird.scale.setScalar(i ? 0.71 : 0.84)
       let side = -1
       for (const wing of bird.children)
         if (wing.isGroup) {
-          wing.rotation.z = side * (0.14 + 0.06 * glide + 0.75 * (1 - glide) * sin(phase))
-          wing.children[0].rotation.z = side * (-0.11 + 0.58 * (1 - glide) * sin(phase - 1.12))
-          wing.children[0].rotation.y = -side * 0.23 * (1 + cos(phase)) * (1 - glide)
+          wing.rotation.z = side * (0.12 + 0.05 * glide + 0.56 * (1 - glide) * sin(phase))
+          wing.children[0].rotation.z = side * (-0.09 + 0.42 * (1 - glide) * sin(phase - 1.05))
+          wing.children[0].rotation.y = -side * 0.15 * (1 + cos(phase)) * (1 - glide)
           side = 1
         }
     }
@@ -201,7 +201,7 @@ export function flock(scene) {
       const f = u - i * 0.071
       bird.visible = i < 2 && f >= 0 && f <= 1
       if (!bird.visible) return
-      const phase = t * 3.9 + i * 1.41
+      const phase = t * 2.9 + i * 1.41
       const angle = crossing ? 1.52 * sin(f * 3.4) - 1 : f * 2.58 - 1.26
       const x = sin(angle) * 14,
         z = -9 * cos(angle) - 3 - i * 1.68

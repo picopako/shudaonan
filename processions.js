@@ -15,7 +15,7 @@ async function sculpture(loader, ink, id) {
       vec2 hub=vec2(.488,.239);
       vec2 radius=(st-hub)*vec2(1.,.568);
       if(length(radius)<.087){
-        float w=-clock*3.8;
+        float w=-clock*1.6;
         coord=hub+mat2(cos(w),sin(w),-sin(w),cos(w))*radius/vec2(1.,.568);
       }
     #endif
@@ -45,7 +45,7 @@ async function sculpture(loader, ink, id) {
     v.x+=mirror*.012*sin(v.y*126.+clock*3.);
   `
       : `
-    v.y+=smoothstep(.66,.99,uv.x)*(.021*sin(clock*7.-uv.x*18.)+.007*cos(clock*12.+uv.y*4.));`,
+    v.y+=smoothstep(.76,.99,uv.x)*(.006*sin(clock*2.2-uv.x*9.));`,
   )
   material.vertexShader = 'uniform float phase,mirror;\n' + material.vertexShader
   material.fragmentShader = 'uniform sampler2D skin;uniform float mirror;\n' + material.fragmentShader
@@ -53,7 +53,7 @@ async function sculpture(loader, ink, id) {
   const pos = geo.attributes.position
   for (let i = 0; i < pos.count; i++) {
     const relief = height[2 * (i % 97) + 386 * Math.floor(i / 97)] / 255
-    pos.setZ(i, (relief - 0.5) * 0.045)
+    pos.setZ(i, (relief - 0.5) * 0.085)
   }
   return (phase = 0, mirror = 0) => {
     const mat = new T.ShaderMaterial().copy(material)
@@ -101,19 +101,19 @@ function solarTeam(scene, ink, dragon, cart) {
     train.visible = active
     if (!active) return
     const dt = t - 50,
-      slide = -dt * 0.096
+      slide = -dt * 0.072
     chariot.scale.setScalar(6.25)
-    chariot.position.set((0.62 + slide) * 8, 0.99 + 0.42 * sin(dt * 1.3), -8.2 + dt * 0.46)
-    chariot.rotation.set(0.04, -0.21, 0.08 + sin(dt * 1.7) * 0.068)
+    chariot.position.set((0.62 + slide) * 8, 0.99 + 0.18 * sin(dt * 0.75), -8.2 + dt * 0.32)
+    chariot.rotation.set(0.03, -0.21, 0.05 + sin(dt * 0.9) * 0.032)
     chariot.localToWorld(end.set(-0.46, -0.09, 0))
     for (const [i, { m, x, y, d, length, tilt, phase }] of teams.entries()) {
-      const flutter = sin(dt * 3 + phase)
-      const turn = tilt + 0.065 * flutter + 0.085 * cos(dt * 1.35)
-      m.rotation.set(0.06 * flutter, -0.075 + 0.145 * sin(dt * 1.5 + phase), turn, 'ZYX')
+      const flutter = sin(dt * 1.25 + phase)
+      const turn = tilt + 0.032 * flutter + 0.042 * cos(dt * 0.75)
+      m.rotation.set(0.025 * flutter, -0.075 + 0.065 * sin(dt * 0.8 + phase), turn, 'ZYX')
       m.position.set(
         d * (x + slide + 0.41 * length),
-        d * (y + 0.41 * length * turn + 0.026 * sin(phase + dt * 2.1)) + 0.27 * sin(dt * 1.3),
-        -d + 0.25 * dt + 0.19 * flutter,
+        d * (y + 0.41 * length * turn + 0.012 * sin(phase + dt * 1.1)) + 0.14 * sin(dt * 0.75),
+        -d + 0.18 * dt + 0.1 * flutter,
       )
       m.userData.move(t)
       m.localToWorld(start.copy(m.userData.yoke))
@@ -135,29 +135,13 @@ function solarTeam(scene, ink, dragon, cart) {
   }
 }
 
-function jinRiver(scene, ink, sampan, rnd) {
+function jinRiver(scene, ink, rnd) {
   const group = new T.Group()
   scene.add(group)
-  const boat = sampan(),
-    reflection = sampan(0, 1)
-  reflection.material.depthWrite = false
-  const water = new T.Mesh(
-    new T.PlaneGeometry(1, 1),
-    ink.paint(
-      `
-    float spread=abs(st.y-.5)*2.;
-    float r=length(vec2(st.x-.31,spread*.65));
-    float wave=sin(71.*r-clock*5.+noise(st*31.)*1.6);
-    alpha=smoothstep(.34,.97,wave)*(1.-smoothstep(.11,.69,r))*.69;
-    col=vec3(.96,.73,.43);`,
-      { transparent: true, depthWrite: false, forceSinglePass: true },
-    ),
-  )
-  group.add(boat, reflection, water)
   const ribbed = ink.paint(`
-    float flame=.7+.13*sin(clock*4.+p.x)+.11*noise(p.xy*2.+clock);
+    float flame=.78+.11*sin(clock*2.2+p.x)+.07*noise(p.xy*2.+clock*.6);
     float rim=smoothstep(.06,.3,st.y)*(1.-smoothstep(.79,1.,st.y));
-    col=mix(vec3(.47,.086,.018),vec3(1.39,.72,.22),rim*flame)*(.92+.08*sin(st.x*88.));
+    col=mix(vec3(.47,.086,.018),vec3(1.32,.70,.22),rim*flame)*(.92+.08*sin(st.x*88.));
   `)
   const shell = new T.LatheGeometry(
     [
@@ -170,7 +154,7 @@ function jinRiver(scene, ink, sampan, rnd) {
     16,
   )
   const halo = new T.PlaneGeometry(4, 4)
-  const bloom = ink.paint('col=vec3(1.,.39,.074);alpha=.47*pow(max(0.,1.-length(st-.5)*2.),3.);', {
+  const bloom = ink.paint('col=vec3(1.,.39,.074);alpha=.42*pow(max(0.,1.-length(st-.5)*2.),3.);', {
     transparent: true,
     depthWrite: false,
     blending: T.AdditiveBlending,
@@ -192,32 +176,20 @@ function jinRiver(scene, ink, sampan, rnd) {
     group.visible = active
     if (!active) return
     const dt = t - 179
-    const x = -1.92 + 0.415 * dt,
-      y = -6.2 + 0.031 * sin(dt * 2.8),
-      z = 6.94 - 0.031 * dt
-    boat.position.set(x, y, z)
-    boat.scale.setScalar(2.09)
-    boat.rotation.set(-0.608, PI + 0.14, 0.022 * sin(dt * 2.25) - 0.046, 'YXZ')
-    reflection.position.set(x, y - 0.44, z - 0.33)
-    reflection.rotation.copy(boat.rotation)
-    reflection.scale.set(2.09, -2.09, 2.09)
-    water.position.set(x - 0.54, y - 0.23, z - 0.17)
-    water.rotation.set(0.81, PI, 0, 'YXZ')
-    water.scale.set(4.2, 0.78, 1)
     for (const { lamp, a, d, base } of lights) {
       lamp.position.set(
-        sin(a) * d - 0.34 * dt,
-        base + dt * (0.36 + 0.18 * cos(a)),
-        -cos(a) * d + 0.42 * sin(dt * 0.91 + a),
+        sin(a) * d - 0.18 * dt,
+        base + dt * (0.24 + 0.12 * cos(a)),
+        -cos(a) * d + 0.24 * sin(dt * 0.55 + a),
       )
-      lamp.rotation.z = 0.14 * sin(dt * 1.6 + a)
-      lamp.rotation.x = 0.15 * cos(dt * 0.83 + a)
+      lamp.rotation.z = 0.08 * sin(dt * 0.9 + a)
+      lamp.rotation.x = 0.08 * cos(dt * 0.55 + a)
     }
   }
 }
 
 export async function processions(scene, ink, loader, rnd, name) {
-  if (name === 'city') return jinRiver(scene, ink, await sculpture(loader, ink, 'sampan'), rnd)
+  if (name === 'city') return jinRiver(scene, ink, rnd)
   const [dragon, cart] = await Promise.all([dragons(loader, ink), sculpture(loader, ink, 'carriage')])
   return solarTeam(scene, ink, dragon, cart)
 }

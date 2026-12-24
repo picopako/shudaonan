@@ -467,7 +467,7 @@ async function setup() {
     quality.pixels = Math.min(quality.pixels, limit)
     resize()
   }
-  watch = governor([pixels(1.25), pixels(1), pixels(0.8)])
+  watch = governor([pixels(1.65), pixels(1.25), pixels(1)])
   resize()
   const loader = batch()
   let brushReady = false

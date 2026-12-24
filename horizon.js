@@ -212,6 +212,17 @@ export const horizonColour = `
       }
     }
     vec2 localUV=mix(st,rear,step(0.,ridge));
+    #ifdef FINE
+      // A painting pixel covers two or three screen pixels here. Restore the
+      // edges lost to magnification, then let ink settle into silk fibres.
+      // Skies and highlights carry little ink and stay smooth.
+      float whole=smoothstep(.12,.34,abs(ridge));
+      vec3 soft=ridge>0.?clamp(textureLod(returnView,rear,1.7).rgb*rearGain+rearBias,0.,1.2):textureLod(painting,st,1.7).rgb;
+      art+=whole*clamp((art-soft)*.4,-.06,.06);
+      float ink=1.-smoothstep(.25,.85,dot(art,vec3(.2126,.7152,.0722)));
+      float fibre=noise(localUV*vec2(3100.,1100.))*.5+noise(localUV.yx*vec2(2300.,900.)+7.)*.5-.5;
+      art*=1.+whole*ink*fibre*.13;
+    #endif
     float cap=mix(abs(st.y-.5),abs(rear.y-.5),band);
     alpha=1.-smoothstep(.422,.486,cap+.015*(wash(localUV*24.)-.5));
     #ifdef MOON

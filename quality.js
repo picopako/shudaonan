@@ -6,7 +6,7 @@
 export const tiers = {
   smooth: { label: '流畅', scale: 0.72, pixels: 1.25, fine: false, anisotropy: 2 },
   balanced: { label: '均衡', scale: 0.85, pixels: 1.65, fine: false, anisotropy: 4 },
-  high: { label: '精细', scale: 1, pixels: 1.65, fine: true, anisotropy: 8 },
+  high: { label: '精细', scale: 1, pixels: 2, fine: true, anisotropy: 8 },
 }
 export const modes = ['auto', ...Object.keys(tiers)]
 const key = 'shudaonan.quality'

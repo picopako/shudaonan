@@ -78,6 +78,7 @@ async function topography(ink, loader, name, reverse, quality) {
       depthWrite: true,
       forceSinglePass: true,
       defines: {
+        ...(quality.fine ? { FINE: 1 } : {}),
         ...(name === 'moonlight' ? { MOON: 1 } : {}),
         ...(['city', 'lanterns'].includes(name) ? { CANAL: 1 } : {}),
         ...(['stars', 'cosmos', 'nightfall'].includes(name) ? { STARS: 1 } : {}),
@@ -315,8 +316,8 @@ export async function theatre(scene, ink, rnd, opening, first, renderer, quality
     if (name === 'city') eye.z = 0.26 - 0.14 * q
     camera.rotation.set(pitch + (xr ? 0 : tilt), yaw + (xr ? 0 : turn), 0, 'YXZ')
     u.veil.value = Math.max(
-      index === 0 ? 0 : 1 - ramp(t, start, start + 0.36),
-      end === 204 ? 0 : ramp(t, end - 0.39, end),
+      index === 0 ? 0 : 1 - ramp(t, start, start + 0.62),
+      end === 204 ? 0 : ramp(t, end - 0.5, end),
     )
     for (const [i, m] of wisps.entries()) {
       m.position.x = m.userData.x + sin(t * 0.07 + 4 * i) * 2.4

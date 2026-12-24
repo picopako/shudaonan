@@ -15,6 +15,14 @@ vec3 air(){
   vec3 day=mix(vec3(.99,.944,.83),vec3(1.,.727,.475),dusk);
   return mix(mix(day,vec3(.62,.716,.735),storm),vec3(.234,.362,.453),night)+flash;
 }
+// Scenes change as a wash spreading over wet paper. The pattern follows the
+// view direction, so both eyes and every surface along a ray agree on it.
+float soak(){
+  if(veil<=0.||veil>=1.)return veil;
+  vec3 ray=normalize(p-cameraPosition);
+  float blot=wash(ray.xz*31.+ray.y*vec2(43.,29.));
+  return smoothstep(0.,.5,veil*1.5-clamp((blot-.5)*2.4+.5,0.,1.));
+}
 float paper(){return texture2D(grain,gl_FragCoord.xy/256.).g-.5;}
 vec3 mist(vec3 col){
   vec3 eye=p-cameraPosition;
@@ -110,7 +118,7 @@ export function inks(random, renderer) {
     void main(){
       vec3 col;float alpha=1.;
       ${code}
-      gl_FragColor=vec4(mix(col+paper()*.036,air(),veil),alpha);
+      gl_FragColor=vec4(mix(col+paper()*.036,air(),soak()),alpha);
     }`,
     })
   }

@@ -3,7 +3,8 @@ import * as T from 'three'
 import { installXR } from './xr/pico.mjs'
 import { surroundings } from './sound.js'
 import { landscape } from './mountains.js'
-import { chooseQuality, governor } from './quality.js'
+import { chooseQuality, governor, modes, saveMode, tiers } from './quality.js'
+import { journal } from './journal.js'
 import { length, chapters, spokenVerse, numerals, chapter, start } from './poem.js'
 
 const $ = (id) => document.getElementById(id)
@@ -29,7 +30,11 @@ let renderer,
   t = 0
 let yaw = 0,
   pitch = 0,
-  drag,
+  zoom = 1,
+  spinX = 0,
+  spinY = 0,
+  homing = false,
+  idle,
   muted = false,
   modal,
   noticeTimer
@@ -171,6 +176,7 @@ recital.onended = () => {
     return
   }
   t = length
+  journal.finish()
   play(false)
 }
 
@@ -202,14 +208,56 @@ function resize() {
   renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixels))
   renderer.setSize(innerWidth, innerHeight, false)
   camera.aspect = innerWidth / innerHeight
-  camera.fov = camera.aspect < 1 ? 78 : 65
+  camera.fov = (camera.aspect < 1 ? 78 : 65) * zoom
   camera.updateProjectionMatrix()
 }
+const fingers = new Map()
+const still = matchMedia('(prefers-reduced-motion: reduce)')
 function resetInput() {
-  drag = null
+  fingers.clear()
+  spinX = spinY = 0
+}
+function recentre() {
+  resetInput()
+  yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+  homing = true
+}
+function magnify(k) {
+  homing = false
+  zoom = T.MathUtils.clamp(zoom * k, 0.45, 1.12)
+  resize()
+}
+// Carry a released drag on for a moment, and ease back to the composed view.
+function glide(dt) {
+  if (homing) {
+    const k = still.matches ? 0 : Math.exp(-dt * 7)
+    yaw *= k
+    pitch *= k
+    zoom = 1 + (zoom - 1) * k
+    if (Math.abs(yaw) + Math.abs(pitch) + Math.abs(zoom - 1) < 0.002) {
+      yaw = pitch = 0
+      zoom = 1
+      homing = false
+    }
+    resize()
+  } else if (!fingers.size && (spinX || spinY)) {
+    yaw += spinX * dt
+    pitch = T.MathUtils.clamp(pitch + spinY * dt, -1.4, 1.4)
+    const k = Math.exp(-dt * 4.5)
+    spinX *= k
+    spinY *= k
+    if (Math.hypot(spinX, spinY) < 0.01) spinX = spinY = 0
+  }
+}
+// Leave only the landscape and the verse while the recital runs untouched.
+function wake() {
+  document.body.classList.remove('idle')
+  clearTimeout(idle)
+  if (active && playing && !modal) idle = setTimeout(() => document.body.classList.add('idle'), 3400)
 }
 function play(on) {
   playing = on
+  wake()
   icon('toggle', on ? 'pause' : 'play', on ? '暂停' : '播放')
   sync()
 }
@@ -222,7 +270,13 @@ function visit(value, run = true, resetView = true) {
     recital.src = audioURL
   }
   positionAudio()
-  if (resetView) yaw = pitch = 0
+  if (resetView) {
+    resetInput()
+    yaw = pitch = 0
+    zoom = 1
+    homing = false
+    resize()
+  }
   play(run && t < length)
 }
 function toggle() {
@@ -244,6 +298,7 @@ function begin(value = 0) {
   active = true
   if (!update.ready(lastFrame)) lastFrame = value
   $('cover').hidden = true
+  $('photo').hidden = false
   $('tour').hidden = false
 
   visit(value)
@@ -254,6 +309,8 @@ function returnHome() {
   play(false)
 
   $('cover').hidden = false
+  $('photo').hidden = true
+  offerResume()
   $('tour').hidden = true
 }
 function skip() {
@@ -274,6 +331,48 @@ $('home').onclick = returnHome
 $('skip').onclick = skip
 $('toggle').onclick = toggle
 seek.oninput = () => visit(+seek.value, playing, false)
+for (const i of chapters.keys()) {
+  if (!i) continue
+  const tick = document.createElement('i')
+  tick.style.left = (start(i) / length) * 100 + '%'
+  $('ticks').append(tick)
+}
+// The thumb is 12px wide, so its centre travels 6px short of either end.
+seek.onpointermove = (e) => {
+  const r = seek.getBoundingClientRect()
+  const at = T.MathUtils.clamp((e.clientX - r.left - 6) / (r.width - 12), 0, 1)
+  $('peek').textContent = fmt(at * length) + '　' + chapters[chapter(at * length)][0]
+  $('peek').hidden = false
+  const half = $('peek').offsetWidth / 2
+  $('peek').style.left = T.MathUtils.clamp(6 + at * (r.width - 12), half, r.width - half) + 'px'
+}
+seek.onpointerleave = seek.onpointercancel = () => ($('peek').hidden = true)
+seek.addEventListener('pointerup', (e) => {
+  if (e.pointerType !== 'mouse') $('peek').hidden = true
+})
+function offerResume() {
+  const show = !opening && journal.t > 8 && journal.t < length - 8
+  for (const el of document.querySelectorAll('.resume')) el.hidden = !show
+  if (show) $('resume').textContent = '续游 ' + fmt(journal.t)
+}
+$('resume').onclick = () => begin(journal.t)
+function photo() {
+  if (!active || xr?.active || !update.ready(lastFrame)) return
+  // The drawing buffer is only readable in the task that drew it.
+  update.draw(lastFrame, camera, yaw, pitch, false)
+  renderer.render(scene, camera)
+  const name = '蜀道难-' + chapters[chapter(lastFrame)][0] + '-' + fmt(lastFrame).replace(':', '′') + '.png'
+  $('view').toBlob((blob) => {
+    if (!blob) return notify('画面未能保存')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = name
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+    notify('画面已保存')
+  })
+}
+$('photo').onclick = photo
 $('sound').onclick = () => {
   muted = !muted
   recital.muted = muted
@@ -307,11 +406,19 @@ for (const [i, [name, lines]] of chapters.entries()) {
     $('chapters').close()
     begin(start(i))
   }
+  b.dataset.chapter = i
   $('list').append(b)
 }
 for (const b of document.querySelectorAll('[data-open]')) {
   b.onclick = () => {
     modal = $(b.dataset.open)
+    wake()
+    for (const el of $('list').children) {
+      const i = +el.dataset.chapter
+      el.classList.toggle('seen', journal.seen(i))
+      if (active && i === chapter(t)) el.setAttribute('aria-current', 'true')
+      else el.removeAttribute('aria-current')
+    }
     resetInput()
     sync()
     modal.showModal()
@@ -322,6 +429,7 @@ for (const dialog of document.querySelectorAll('dialog')) {
   dialog.onclose = () => {
     modal = null
     sync()
+    wake()
   }
   dialog.onclick = (e) => {
     const r = dialog.getBoundingClientRect()
@@ -336,27 +444,70 @@ document.onvisibilitychange = () => {
     play(false)
   }
 }
+for (const type of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focusin'])
+  addEventListener(type, wake, { passive: true })
 addEventListener('keydown', (e) => {
-  if (!active || modal || xr?.active) return
+  if (!active || modal || xr?.active || e.ctrlKey || e.metaKey || e.altKey) return
   if (e.code === 'Space') {
     e.preventDefault()
     if (!e.repeat) toggle()
   }
   if (e.code === 'Escape') returnHome()
-  if (e.key === 'ArrowRight' && e.target !== seek) skip()
-  if (e.key === 'ArrowLeft' && e.target !== seek) visit(start(Math.max(chapter(t) - 1, 0)))
+  const letter = !e.repeat && { c: '#bar [data-open]', m: '#sound', f: '#expand' }[e.key.toLowerCase()]
+  if (letter) document.querySelector(letter).click()
+  if (e.code === 'KeyP' && !e.repeat) photo()
+  if (e.code === 'KeyR') recentre()
+  if (e.target === seek || !e.key.startsWith('Arrow')) return
+  if (e.shiftKey) {
+    const step = { ArrowLeft: -5, ArrowRight: 5 }[e.key]
+    if (step) visit(t + step, playing, false)
+  } else if (e.key === 'ArrowRight') skip()
+  else if (e.key === 'ArrowLeft') visit(start(Math.max(chapter(t) - 1, 0)))
 })
 $('view').onpointerdown = (e) => {
   e.target.setPointerCapture(e.pointerId)
-  drag = [e.clientX, e.clientY, e.pointerId]
+  homing = false
+  spinX = spinY = 0
+  fingers.set(e.pointerId, [e.clientX, e.clientY, e.timeStamp])
 }
 $('view').onpointermove = (e) => {
-  if (e.pointerId !== drag?.[2]) return
-  yaw += (e.clientX - drag[0]) * 0.004
-  pitch = T.MathUtils.clamp(pitch + (e.clientY - drag[1]) * 0.004, -1.4, 1.4)
-  drag = [e.clientX, e.clientY, e.pointerId]
+  const last = fingers.get(e.pointerId)
+  if (!last) return
+  const dx = e.clientX - last[0],
+    dy = e.clientY - last[1]
+  if (fingers.size > 1) {
+    const [, other] = [...fingers].find(([id]) => id !== e.pointerId)
+    const before = Math.hypot(last[0] - other[0], last[1] - other[1])
+    const after = Math.hypot(e.clientX - other[0], e.clientY - other[1])
+    if (before > 8 && after > 8) magnify(before / after)
+  } else {
+    // Turn by the same amount of picture at any zoom.
+    const k = 0.004 * zoom
+    yaw += dx * k
+    pitch = T.MathUtils.clamp(pitch + dy * k, -1.4, 1.4)
+    const dt = Math.max(8, e.timeStamp - last[2]) / 1000
+    if (!still.matches) {
+      spinX += ((dx * k) / dt - spinX) * 0.35
+      spinY += ((dy * k) / dt - spinY) * 0.35
+    }
+  }
+  fingers.set(e.pointerId, [e.clientX, e.clientY, e.timeStamp])
 }
-$('view').onlostpointercapture = () => (drag = null)
+$('view').onlostpointercapture = (e) => {
+  const last = fingers.get(e.pointerId)
+  // A pause before release, or a pinch, means the view should stay put.
+  if (fingers.size > 1 || (last && e.timeStamp - last[2] > 90)) spinX = spinY = 0
+  fingers.delete(e.pointerId)
+}
+$('view').ondblclick = recentre
+$('view').addEventListener(
+  'wheel',
+  (e) => {
+    e.preventDefault()
+    if (active) magnify(Math.exp(T.MathUtils.clamp(e.deltaY * (e.deltaMode ? 18 : 1), -120, 120) * 0.0012))
+  },
+  { passive: false },
+)
 let prev
 function showVerse() {
   const index = chapter(t),
@@ -435,6 +586,7 @@ function loop(now, frame) {
   if (!update.ready(t) && !pending) waitForScene()
   if (!pending) lastFrame = t
   if (!xr.active) {
+    glide(Math.min(0.05, Math.max(0, now - previousFrame) / 1000))
     watch.sample(now - previousFrame, pending || !playing || document.hidden)
     previousFrame = now
     // Every motion follows the recital clock, so a paused view is a still.
@@ -448,7 +600,10 @@ function loop(now, frame) {
   } else drawn = ''
   update.draw(lastFrame, camera, yaw, pitch, xr.active)
   if (!xr.active) ambience.look(camera.quaternion)
-  if (playing && !recital.paused) ambience.play(t)
+  if (playing && !recital.paused) {
+    ambience.play(t)
+    if (!pending) journal.mark(t, chapter(t), t - start(chapter(t)))
+  }
   showVerse()
   subtitle.visible = xr.active && !xr.menu
   if (xr.active) xr.draw()
@@ -555,6 +710,20 @@ async function setup() {
   $('start').hidden = false
   document.querySelector('#cover nav').hidden = false
   $('start').disabled = false
+  offerResume()
+  for (const mode of modes) {
+    const name = mode === 'auto' ? '自动（' + tiers[quality.auto].label + '）' : tiers[mode].label
+    $('quality').add(new Option(name, mode))
+  }
+  $('quality').value = quality.mode
+  // Antialiasing, textures and shaders are chosen once, so start afresh.
+  $('quality').onchange = () => {
+    saveMode($('quality').value)
+    const url = new URL(location.href)
+    url.searchParams.delete('quality')
+    if (active) url.searchParams.set('t', t.toFixed(2))
+    location.replace(url)
+  }
   $('start').lastChild.textContent = opening ? '从 ' + fmt(opening) + ' 开始' : '开始漫游'
   renderer.setAnimationLoop(loop)
 }

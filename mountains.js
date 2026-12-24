@@ -57,6 +57,57 @@ function object(parent, geo, mat, p, x, y, z, rot = 0) {
   return m
 }
 
+// Replace the plain meshes of a group with one instanced mesh per geometry.
+function gather(group) {
+  const kinds = new Map()
+  for (const m of [...group.children]) {
+    if (!m.isMesh || m.isInstancedMesh) continue
+    m.updateMatrix()
+    if (!kinds.has(m.geometry)) kinds.set(m.geometry, [])
+    kinds.get(m.geometry).push(m)
+    group.remove(m)
+  }
+  for (const [geometry, list] of kinds) {
+    const mesh = new T.InstancedMesh(geometry, list[0].material, list.length)
+    list.forEach((m, i) => mesh.setMatrixAt(i, m.matrix))
+    group.add(mesh)
+  }
+}
+
+// Drivers finish building a pipeline at its first draw, not when it links.
+// Draw each hidden object once, far outside the view, before its scene begins.
+function rehearsals() {
+  const queue = []
+  let restore
+  return {
+    add: (object) => queue.push(object),
+    reset() {
+      restore?.()
+      restore = null
+    },
+    next() {
+      let object = queue.shift()
+      while (object && (object.visible || !object.parent)) object = queue.shift()
+      if (!object) return
+      const parts = []
+      object.traverse((o) => {
+        parts.push([o, o.visible, o.frustumCulled])
+        o.visible = true
+        o.frustumCulled = false
+      })
+      const y = object.position.y
+      object.position.y = 1e5
+      restore = () => {
+        object.position.y = y
+        for (const [o, visible, culled] of parts) {
+          o.visible = visible
+          o.frustumCulled = culled
+        }
+      }
+    },
+  }
+}
+
 function pathPoint(z) {
   const back = Math.max(0, -z - 0.5) ** 2
   return V(
@@ -66,22 +117,24 @@ function pathPoint(z) {
   )
 }
 
-export async function landscape(scene, opening, loader) {
+export async function landscape(scene, opening, loader, renderer, quality) {
   let seed = 819
   const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
-  const ink = inks(rnd)
+  const ink = inks(rnd, renderer)
+  const rehearsal = rehearsals()
   const [stage, ...maps] = await Promise.all([
-    theatre(scene, ink, rnd, opening, loader),
+    theatre(scene, ink, rnd, opening, loader, renderer, quality, rehearsal.add),
     loader.data('./art/ridge1.bin', 512 * 512),
     loader.data('./art/ridge2.bin', 512 * 512),
   ])
   const sprays = pineSprays(rnd, ink.uniforms)
   const sky = object(scene, new T.SphereGeometry(1230, 48, 24), ink.sky, V(), 1, 1, 1)
-  sky.renderOrder = -10
+  sky.renderOrder = 6
   const stones = Array.from({ length: 6 }, (_, i) => crag(i * 0.96))
   const rock = (parent, x, y, z, w, h, d = w * 0.86) =>
     object(parent, stones[Math.floor(rnd() * 6)], ink.stone, V(x, y, z), w, h, d, rnd() * 5)
   const ridges = maps.map((m) => range(m, 40))
+  // Repeated shapes in the distance share one draw call each.
   const land = new T.Group()
   scene.add(land)
   land.scale.setScalar(3.2)
@@ -122,22 +175,22 @@ export async function landscape(scene, opening, loader) {
     if (j % 3 === 1) copses.pine(V(x, y - 1, z), 3.6, -side * 0.4)
   }
   copses.finish()
+  gather(land)
+  // The closed panorama is drawn first and hides most of this.
+  land.traverse((o) => (o.renderOrder = 5))
   const plane = new T.PlaneGeometry()
+  const banks = new T.InstancedMesh(plane, ink.bank, 45)
+  banks.renderOrder = -5
+  banks.frustumCulled = false
+  land.add(banks)
   const cloudBanks = []
   for (let j = 0; j < 45; j++) {
     const x = 140 * (rnd() - 0.5),
       z = -93 + rnd() * 140
-    const c = object(
-      land,
-      plane,
-      ink.cloud,
-      V(x, -14 + rnd() * 10, z),
-      29 + rnd() * 82,
-      5 + rnd() * 12,
-      1,
-      (rnd() - 0.5) * 0.8,
-    )
-    c.renderOrder = -5
+    const c = new T.Object3D()
+    c.position.set(x, -14 + rnd() * 10, z)
+    c.scale.set(29 + rnd() * 82, 5 + rnd() * 12, 1)
+    c.rotation.y = (rnd() - 0.5) * 0.8
     cloudBanks.push({ c, x })
   }
 
@@ -154,6 +207,7 @@ export async function landscape(scene, opening, loader) {
     ['city'],
     ['qingni', 'gate', 'homeward', 'gibbon', 'stairs', 'tiger'],
   ]
+  let torrent
   const make = (g) => builder(g, ink, rnd, sprays)
   for (const [i, g] of groups.entries()) {
     const b = make(g)
@@ -162,8 +216,8 @@ export async function landscape(scene, opening, loader) {
       for (const k of sides) rock(g, k * 2, -7.8, 1, 1.9, 5.6, 3.1)
     }
     if (i === 3) {
-      const torrent = new T.PlaneGeometry(1, 1, 97, 96)
-      const pos = torrent.attributes.position
+      const rapids = new T.PlaneGeometry(1, 1, 97, 96)
+      const pos = rapids.attributes.position
       for (let j = 0; j < pos.count; j++) {
         const x = pos.getX(j) * 44,
           z = pos.getY(j) * 36
@@ -174,9 +228,8 @@ export async function landscape(scene, opening, loader) {
           z,
         )
       }
-      torrent.computeVertexNormals()
-      const water = object(g, torrent, ink.river, V(), 1, 1, 1)
-      water.name = 'torrent'
+      rapids.computeVertexNormals()
+      torrent = object(g, rapids, ink.river, V(), 1, 1, 1)
       rock(g, 0, -7, 1, 2.13, 5, 2.32)
     }
     if (i === 5) {
@@ -216,11 +269,12 @@ export async function landscape(scene, opening, loader) {
   const animate = drama(scene, groups, ink, rnd)
   const u = ink.uniforms
   function draw(t, camera, yaw, pitch, xr) {
+    rehearsal.reset()
     const name = stage(t, camera, yaw, pitch, xr)
     groups.forEach((g, i) => {
       g.visible = chapterSets[i].includes(name)
     })
-    groups[3].getObjectByName('torrent').position.y = name === 'falls' ? -9 : -15
+    torrent.position.y = name === 'falls' ? -9 : -15
     if (name === 'stairs') {
       groups[6].visible = t > 42.78 && xr
       // In the headset the stairs remain fixed while the viewer looks upward.
@@ -241,9 +295,26 @@ export async function landscape(scene, opening, loader) {
       (s, x) => s + 0.44 * Math.exp(-(((t - x) * 11) ** 2)),
       0,
     )
-    for (const { c, x } of cloudBanks) c.position.x = x + sin(t * 0.059 + x) * 8
+    // The panorama is opaque except near the poles. Skip the distant land
+    // unless this view reaches that far.
+    const reach = Math.abs(camera.rotation.x) + (camera.fov * PI) / 360
+    land.visible = xr || name === 'stairs' || reach > stage.reach(t)
+    if (land.visible) {
+      for (const [i, { c, x }] of cloudBanks.entries()) {
+        c.position.x = x + sin(t * 0.059 + x) * 8
+        c.updateMatrix()
+        banks.setMatrixAt(i, c.matrix)
+      }
+      banks.instanceMatrix.needsUpdate = true
+    }
     walk(t, name)
     animate(t, name)
+    rehearsal.next()
   }
-  return { draw, refine: ink.refine, ready: stage.ready, load: stage.load, index: stage.index }
+  async function refine() {
+    await ink.refine()
+    await renderer.compileAsync(scene, new T.PerspectiveCamera())
+    for (const object of scene.children) if (!object.isLight) rehearsal.add(object)
+  }
+  return { draw, version: () => u.version.value, refine, ready: stage.ready, load: stage.load, index: stage.index }
 }

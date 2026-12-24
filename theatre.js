@@ -33,8 +33,8 @@ const cues = [
   [179, 'city', 'lanterns'],
   [188, 'west', 'scarlet'],
 ]
-async function topography(ink, loader, name, reverse) {
-  const { geo, map, farMap, tone } = await horizon(loader, name, reverse)
+async function topography(ink, loader, name, reverse, quality) {
+  const { geo, map, farMap, tone } = await horizon(loader, name, reverse, quality.anisotropy)
   const mat = ink.paint(
     horizonColour +
       `
@@ -78,6 +78,7 @@ async function topography(ink, loader, name, reverse) {
       depthWrite: true,
       forceSinglePass: true,
       defines: {
+        ...(quality.fine ? { FINE: 1 } : {}),
         ...(name === 'moonlight' ? { MOON: 1 } : {}),
         ...(['city', 'lanterns'].includes(name) ? { CANAL: 1 } : {}),
         ...(['stars', 'cosmos', 'nightfall'].includes(name) ? { STARS: 1 } : {}),
@@ -105,12 +106,36 @@ async function topography(ink, loader, name, reverse) {
     `uniform sampler2D painting,returnView;uniform vec3 grade,rearSkyGain,rearSkyBias,rearGroundGain,rearGroundBias,seamMist; varying vec3 backUV;
     vec4 sampleView(float r,vec2 uv){return r>0.?texture2D(returnView,uv):texture2D(painting,uv);}
   ` + mat.fragmentShader
-  const mesh = new T.Mesh(geo, mat)
+  // Same program for both halves: three keys programs on blending as well.
+  const wall = new T.ShaderMaterial().copy(mat)
+  wall.uniforms = mat.uniforms
+  wall.transparent = false
+  wall.blending = T.NoBlending
+  const mesh = new T.Mesh(geo, [wall, mat])
+  mesh.userData.uniforms = mat.uniforms
   mesh.visible = false
   return mesh
 }
 
-export async function theatre(scene, ink, rnd, opening, first) {
+// Upload textures and link shaders while the previous scene is still playing.
+// Spread the uploads so that none of them shares a frame with another.
+async function warm(renderer, scene, objects) {
+  const textures = new Set()
+  for (const object of objects)
+    object.traverse((o) => {
+      for (const m of [o.material || []].flat())
+        for (const { value } of Object.values(m.uniforms || {})) if (value?.isTexture) textures.add(value)
+    })
+  for (const map of textures) {
+    if (!map.image?.width || renderer.properties.has(map)) continue
+    renderer.initTexture(map)
+    await new Promise((done) => setTimeout(done, 12))
+  }
+  const camera = new T.PerspectiveCamera()
+  await Promise.all(objects.map((o) => renderer.compileAsync(o, camera, scene)))
+}
+
+export async function theatre(scene, ink, rnd, opening, first, renderer, quality, rehearse) {
   const maps = new Map()
   const requests = new Map()
   const effects = new Map()
@@ -123,7 +148,8 @@ export async function theatre(scene, ink, rnd, opening, first) {
       if (name === 'stairs') effect = mountainPass(group, ink, rnd, loader)
       if (name === 'dragons' || name === 'city') effect = processions(group, ink, loader, rnd, name)
     }
-    const [mesh, animate] = await Promise.all([topography(ink, loader, name, rear), effect])
+    const [mesh, animate] = await Promise.all([topography(ink, loader, name, rear, quality), effect])
+    await warm(renderer, scene, animate ? [mesh, group] : [mesh])
     if (animate) {
       group.visible = false
       scene.add(group)
@@ -131,6 +157,8 @@ export async function theatre(scene, ink, rnd, opening, first) {
     }
     maps.set(name, mesh)
     scene.add(mesh)
+    rehearse(mesh)
+    if (animate) rehearse(group)
   }
   function load(index, loader = batch()) {
     // A seek supersedes any distant prefetch. Remove the old job first
@@ -169,9 +197,11 @@ export async function theatre(scene, ink, rnd, opening, first) {
   scene.add(leaves)
   const dummy = new T.Object3D()
   const cloud = new T.PlaneGeometry()
+  const drift = new T.InstancedMesh(cloud, ink.cloud, 29)
+  drift.frustumCulled = false
+  scene.add(drift)
   const wisps = Array.from({ length: 29 }, (_, j) => {
-    const m = new T.Mesh(cloud, ink.cloud)
-    scene.add(m)
+    const m = new T.Object3D()
     const angle = j * 2.4
     m.position.set(sin(angle) * 11, 0, -cos(angle) * (10 + rnd() * 4))
     m.userData.x = m.position.x
@@ -193,16 +223,16 @@ export async function theatre(scene, ink, rnd, opening, first) {
         mesh.visible = mesh === view
         if (!mesh.visible && maps.size > 4 && id !== cues[index + 1]?.[1]) {
           scene.remove(mesh)
-          mesh.material.uniforms.painting.value.dispose()
-          mesh.material.uniforms.returnView.value.dispose()
+          mesh.userData.uniforms.painting.value.dispose()
+          mesh.userData.uniforms.returnView.value.dispose()
           mesh.geometry.dispose()
-          mesh.material.dispose()
+          for (const m of mesh.material) m.dispose()
           maps.delete(id)
         }
       }
       for (const [id, effect] of effects) effect.group.visible = id === name
       view.renderOrder = -3
-      view.material.uniforms.grade.value.set(1, 1, 1)
+      view.userData.uniforms.grade.value.set(1, 1, 1)
       previous = index
       // Only look one cue ahead. A failed prefetch must not block this scene.
       const next = cues[index + 1]
@@ -266,7 +296,7 @@ export async function theatre(scene, ink, rnd, opening, first) {
     if (name === 'gate') {
       turn = -0.151 * ramp(t, 153, 159)
       tilt = 0.071 - 0.16 * ramp(t, 154, 161)
-      view.material.uniforms.grade.value.set(1, 1, 1).lerp(V(0.61, 0.43, 0.4), ramp(t, 162, 168))
+      view.userData.uniforms.grade.value.set(1, 1, 1).lerp(V(0.61, 0.43, 0.4), ramp(t, 162, 168))
     }
     if (name === 'tiger') turn = 0.194 * cos(PI * ramp(a, 0.08, 0.47)) * (1 - ramp(a, 0.52, 0.88))
     if (name === 'city') tilt = -0.114 * q
@@ -286,14 +316,19 @@ export async function theatre(scene, ink, rnd, opening, first) {
     if (name === 'city') eye.z = 0.26 - 0.14 * q
     camera.rotation.set(pitch + (xr ? 0 : tilt), yaw + (xr ? 0 : turn), 0, 'YXZ')
     u.veil.value = Math.max(
-      index === 0 ? 0 : 1 - ramp(t, start, start + 0.36),
-      end === 204 ? 0 : ramp(t, end - 0.39, end),
+      index === 0 ? 0 : 1 - ramp(t, start, start + 0.62),
+      end === 204 ? 0 : ramp(t, end - 0.5, end),
     )
     for (const [i, m] of wisps.entries()) {
       m.position.x = m.userData.x + sin(t * 0.07 + 4 * i) * 2.4
-      m.visible = name !== 'city' || i >= 17
       m.position.y = eye.y + (i < 17 ? -7.4 : i % 3 === 0 ? 4.1 : -2.2) + sin(t * 0.16 + i) * 0.38
+      m.updateMatrix()
+      // The canal scene keeps only the wisps from 17 on.
+      if (name !== 'city') drift.setMatrixAt(i, m.matrix)
+      else if (i >= 17) drift.setMatrixAt(i - 17, m.matrix)
     }
+    drift.count = name === 'city' ? 12 : 29
+    drift.instanceMatrix.needsUpdate = true
     dust.visible = [
       'gate',
       'stars',
@@ -322,6 +357,7 @@ export async function theatre(scene, ink, rnd, opening, first) {
     return name
   }
   render.index = indexAt
+  render.reach = (t) => maps.get(cues[indexAt(t)][1]).geometry.userData.reach
   render.ready = (t) => maps.has(cues[indexAt(t)][1])
   render.load = load
   return render

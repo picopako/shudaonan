@@ -43,7 +43,7 @@ export function pineSprays(rnd, uniforms) {
       }`,
     fragmentShader: `
       uniform sampler2D sprig;
-      uniform float night,dusk;
+      uniform float night,dusk,veil;
       varying vec2 st;
       varying vec3 pos;
       void main(){
@@ -53,7 +53,7 @@ export function pineSprays(rnd, uniforms) {
         vec3 mist=mix(mix(vec3(.975,.947,.873),vec3(1.,.823,.646),dusk),vec3(.337,.469,.544),night);
         float dist=length(cameraPosition-pos);
         float fog=1.-exp(-dist*.013-max(0.,cameraPosition.y-pos.y)*.051);
-        gl_FragColor=vec4(mix(tint*(1.-night*.56),mist,fog),1.);
+        gl_FragColor=vec4(mix(tint*(1.-night*.56),mist,max(fog,veil)),1.);
       }`,
   })
   return { shape: new T.PlaneGeometry(1, 1).translate(0, 0.43, 0), material }

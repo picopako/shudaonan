@@ -30,6 +30,10 @@
           <path d="M9 17v-4M9 6V5l11-2v12M3 3l18 18" />
           <ellipse cx="6" cy="17.8" rx="3" ry="2.5" />
         </symbol>
+        <symbol id="camera" viewBox="0 0 24 24">
+          <path d="M3 8q0-1.5 1.5-1.5H8L9.5 4h5L16 6.5h3.5Q21 6.5 21 8v10q0 1.5-1.5 1.5h-15Q3 19.5 3 18z" />
+          <circle cx="12" cy="13" r="3.8" />
+        </symbol>
         <symbol id="full" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" /></symbol>
         <symbol id="help" viewBox="0 0 24 24">
           <path stroke-width="2" d="M7.5 8a4.5 4.5 0 1 1 7 3.75c-1.8 1.2-2.5 1.8-2.5 3.75M12 20v.1" />
@@ -79,6 +83,8 @@
           <button class="vr">
             <svg><use href="#vr" /></svg>全空间
           </button>
+          <i class="resume" hidden></i>
+          <button id="resume" class="resume" hidden></button>
         </nav>
       </div>
       <div id="version" aria-label="版本信息"></div>
@@ -99,7 +105,11 @@
           <svg><use href="#next" /></svg>
         </button>
         <time id="elapsed"></time>
-        <input id="seek" type="range" aria-label="诗卷进度" min="0" step="0.01" value="0" />
+        <div id="track">
+          <input id="seek" type="range" aria-label="诗卷进度" min="0" step="0.01" value="0" />
+          <div id="ticks" aria-hidden="true"></div>
+          <output id="peek" hidden></output>
+        </div>
         <time id="duration"></time>
         <button data-open="chapters" aria-label="诗卷目录">
           <svg><use href="#book" /></svg>
@@ -112,6 +122,9 @@
     <aside>
       <button id="sound" aria-label="山间音律">
         <svg><use href="#music" /></svg>
+      </button>
+      <button id="photo" aria-label="保存画面" hidden>
+        <svg><use href="#camera" /></svg>
       </button>
       <button id="expand" aria-label="切换全屏">
         <svg><use href="#full" /></svg>
@@ -133,13 +146,19 @@
       </button>
       <h2>漫游指南</h2>
       <h3>随诗入蜀</h3>
-      <p>拖动画面环顾四周，空格暂停或继续。打开诗卷目录，可从任一章出发。</p>
+      <p>拖动画面环顾四周，滚轮或双指缩放，双击回正。打开诗卷目录，可从任一章出发。</p>
+      <p class="keys">
+        <kbd>空格</kbd>暂停 <kbd>←</kbd><kbd>→</kbd>换章 <kbd>Shift</kbd>+<kbd>←</kbd><kbd>→</kbd>跳五秒
+        <kbd>C</kbd>目录 <kbd>M</kbd>静音 <kbd>R</kbd>回正 <kbd>P</kbd>保存画面 <kbd>F</kbd>全屏
+      </p>
       <h3>全空间</h3>
       <p>
         请在支持 WebXR
         的头显浏览器中打开。翻掌或看向右下角山印一秒唤出控制面，可在目录中切换章节。停留一秒或捏合确认，右捏暂停或继续。
       </p>
       <p>手柄按 A / X 打开菜单，扳机确认。菜单关闭时，按扳机暂停或继续。</p>
+      <h3>画质</h3>
+      <p><select id="quality" aria-label="画质"></select> 切换后重新载入，停在当前诗句。</p>
       <h3>声音</h3>
       <p>朗诵与配乐随画面同步播放，音符按钮可切换静音。</p>
     </dialog>

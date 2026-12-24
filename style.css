@@ -330,9 +330,63 @@ time {
   font: 14px Georgia;
   font-variant-numeric: tabular-nums;
 }
-#seek {
+#track {
+  position: relative;
+  display: flex;
   min-width: 0;
   flex: 1;
+}
+#ticks {
+  position: absolute;
+  inset: 0 6px;
+  pointer-events: none;
+}
+#ticks i {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  background: #fff2dcc0;
+}
+#peek {
+  position: absolute;
+  bottom: 100%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: #102423d9;
+  font-size: 14px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#home,
+#bar,
+aside,
+#tour {
+  transition: opacity 0.6s;
+}
+/* Hidden controls stay clickable for a mouse, which wakes them by moving.
+   A finger would press them blind, so touch must wake them first. */
+.idle #home,
+.idle #tour #bar,
+.idle:has(#cover[hidden]) aside {
+  opacity: 0;
+}
+.idle:has(#cover[hidden]) #view {
+  cursor: none;
+}
+@media (pointer: coarse) {
+  .idle #tour #home,
+  .idle #tour #bar,
+  .idle:has(#cover[hidden]) aside {
+    pointer-events: none;
+  }
+}
+#seek {
+  width: 100%;
+  margin: 0;
+  min-width: 0;
   appearance: none;
   height: 30px;
   background: linear-gradient(to right, #ffcf8e var(--pos), #fff8 var(--pos)) center / 100% 2px no-repeat;
@@ -416,6 +470,36 @@ label {
   margin-top: 5px;
   letter-spacing: 0;
 }
+#list [aria-current] {
+  background: linear-gradient(90deg, #aa322018, transparent);
+}
+#list .seen small:after {
+  content: ' ✓';
+  color: var(--red);
+}
+#helpbox kbd {
+  font: 13px ui-monospace, Menlo, monospace;
+  padding: 1px 6px;
+  margin: 0 3px;
+  border: 1px solid #aa805f82;
+  border-radius: 4px;
+}
+#helpbox .keys {
+  margin-top: 8px;
+  line-height: 2;
+}
+#helpbox select {
+  font: inherit;
+  color: inherit;
+  padding: 3px 8px;
+  margin-right: 8px;
+  background: #fff8ea;
+  border: 1px solid #aa805f82;
+  border-radius: 4px;
+}
+#helpbox {
+  overflow-y: auto;
+}
 #list time {
   margin-left: auto;
 }
@@ -464,6 +548,16 @@ label {
   nav {
     gap: 0.7em;
     font-size: 14px;
+    flex-wrap: wrap;
+    /* Wrap to the width of the title and button above. */
+    width: 0;
+    min-width: 100%;
+  }
+  nav i.resume {
+    display: none;
+  }
+  #resume {
+    flex-basis: 100%;
   }
 }
 @media (max-width: 700px) {

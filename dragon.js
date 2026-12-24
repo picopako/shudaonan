@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { drawTexture } from './loading.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { V } from './sets.js'
 
@@ -19,7 +20,7 @@ async function crown(loader, ink) {
   cvs.width = 193
   cvs.height = 121
   const ctx = cvs.getContext('2d')
-  ctx.drawImage(image.image, 0, 0, 193, 121)
+  drawTexture(ctx, image, 193, 121)
   const pixels = ctx.getImageData(0, 0, 193, 121).data
   const dist = Float32Array.from(depth, (_, i) => (pixels[i * 4 + 3] > 64 ? 40 : 0))
   for (let i = 194; i < dist.length - 194; i++)

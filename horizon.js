@@ -1,17 +1,18 @@
 import * as T from 'three'
+import { drawTexture } from './loading.js'
 const { PI, cos, sin, abs, min } = Math
 const smooth = T.MathUtils.smoothstep
 
 // Scenes whose rear panorama aligns better with front edges when mirrored horizontally.
 const flipRear = new Set(['dawn', 'river', 'birds', 'moonlight', 'gate', 'city', 'gibbon'])
 
-async function terrain(loader, name) {
+async function terrain(loader, name, anisotropy) {
   const url = './art/' + name
   const [map, depth] = await Promise.all([
     loader.loadAsync(url + '.webp'),
     loader.data(url + '.depth', 193 * 121),
   ])
-  map.anisotropy = 2
+  map.anisotropy = anisotropy
   function relief(u, v) {
     const x = Math.min(191.9999, Math.max(0, u * 192)),
       y = Math.min(119.9999, Math.max(0, (1 - v) * 120))
@@ -29,14 +30,14 @@ async function terrain(loader, name) {
 
 // Measure upper-sky and lower-terrain average RGB so the rear panorama
 // inherits the front scene's lighting temperature and atmospheric mist.
-function bandStats(img) {
+function bandStats(map) {
   const w = 32,
     h = 16
   const cvs = document.createElement('canvas')
   cvs.width = w
   cvs.height = h
   const ctx = cvs.getContext('2d')
-  ctx.drawImage(img, 0, 0, w, h)
+  drawTexture(ctx, map, w, h)
   const d = ctx.getImageData(0, 0, w, h).data
   const mean = (y0, y1) => {
     let r = 0,
@@ -57,9 +58,9 @@ function bandStats(img) {
   return { sky: mean(0, 6), ground: mean(6, 16), mid: mean(4, 11) }
 }
 
-function harmonize(frontImg, rearImg) {
-  const f = bandStats(frontImg)
-  const r = bandStats(rearImg)
+function harmonize(front, rear) {
+  const f = bandStats(front)
+  const r = bandStats(rear)
   const gain = (a, b, strength) =>
     new T.Vector3(
       ...[0, 1, 2].map((i) => {
@@ -86,12 +87,12 @@ function harmonize(frontImg, rearImg) {
 
 // A closed ring with a single elevation at each azimuth. Both slopes of
 // the valley share these vertices even during the 24 metre ascent.
-export async function horizon(loader, name, back) {
+export async function horizon(loader, name, back, anisotropy) {
   const [front, rear] = await Promise.all([
-    terrain(loader, { dragons: 'skyfire', birds: 'grove' }[name] || name),
-    terrain(loader, back),
+    terrain(loader, { dragons: 'skyfire', birds: 'grove' }[name] || name, anisotropy),
+    terrain(loader, back, anisotropy),
   ])
-  const tone = harmonize(front.map.image, rear.map.image)
+  const tone = harmonize(front.map, rear.map)
   const mirrored = flipRear.has(name)
   const stairs = name === 'stairs'
   const offset =
@@ -153,6 +154,24 @@ export async function horizon(loader, name, back) {
     uv.setXY(i, u, v)
     ret.setXYZ(i, bx, byClamped, a - k)
   }
+  // Only the rows near the poles fade into the sky. The rest is opaque and can
+  // hide whatever stands behind it before that is shaded.
+  const solid = [],
+    fade = []
+  let reach = 2
+  const grid = geo.index.array
+  for (let i = 0; i < grid.length; i += 3) {
+    const face = [grid[i], grid[i + 1], grid[i + 2]]
+    const clear = face.every((j) => abs(uv.getY(j) - 0.5) < 0.412 && abs(ret.getY(j) - 0.5) < 0.412)
+    ;(clear ? solid : fade).push(...face)
+    if (clear) continue
+    for (const j of face) reach = min(reach, abs(Math.atan2(pos.getY(j), Math.hypot(pos.getX(j), pos.getZ(j)))))
+  }
+  geo.setIndex([...solid, ...fade])
+  geo.addGroup(0, solid.length, 0)
+  geo.addGroup(solid.length, fade.length, 1)
+  // Elevation at which the first translucent row begins, less the eye's travel.
+  geo.userData.reach = reach - 0.05
   geo.computeBoundingSphere()
   return { geo, map: front.map, farMap: rear.map, tone }
 }

@@ -31,7 +31,7 @@ vec3 mist(vec3 col){
   return mix(col*light,haze,fog);
 }
 `
-export function inks(random) {
+export function inks(random, renderer) {
   const uniforms = {}
   const bytes = new Uint8Array(256 * 256 * 4)
   for (let i = 0; i < bytes.length; i++) bytes[i] = random() * 256
@@ -42,6 +42,7 @@ export function inks(random) {
   tex.magFilter = T.LinearFilter
   tex.needsUpdate = true
   uniforms.grain = { value: tex }
+  uniforms.version = { value: 0 }
   uniforms.sun = { value: new T.Vector3() }
   for (const key of ['clock', 'night', 'dusk', 'storm', 'veil', 'level', 'flash'])
     uniforms[key] = { value: 0 }
@@ -67,7 +68,11 @@ export function inks(random) {
         const t = await loader.loadAsync('./art/' + name + (name.endsWith('jpg') ? '' : '.webp'))
         t.wrapS = t.wrapT = T.RepeatWrapping
         t.anisotropy = 4
+        renderer.initTexture(t)
         uniforms[key].value = t
+        uniforms.version.value++
+        // Leave a few frames between uploads of these large maps.
+        await new Promise((done) => setTimeout(done, 60))
       } catch (err) {
         console.warn(err)
       }
@@ -212,15 +217,24 @@ export function inks(random) {
     {},
     'v.x+=uv.x*.22*sin(clock*3.+uv.y*6.);v.z+=uv.x*.33*sin(clock*4.+uv.x*9.+uv.y*2.);',
   )
-  const cloud = paint(
-    `
+  const mass = `
    vec2 q=st*vec2(7.,3.)+vec2(clock*.184,p.z*.17);
    float w=wash(q+wash(q*2.)*.74);
    float a=length((st-.5)*2.);
    alpha=(1.-smoothstep(.28,1.,a+(w-.52)*.74))*mix(.135,.38,1.-smoothstep(-7.,-1.,p.y));
    col=air()*(.91+w*.19);
- `,
-    { transparent: true, depthWrite: false, forceSinglePass: true },
+ `
+  const soft = { transparent: true, depthWrite: false, forceSinglePass: true }
+  const cloud = paint(mass, soft)
+  // Distant banks stay behind the painted slopes, which stand 14 to 44 m away.
+  const bank = paint(
+    `
+   float beyond=smoothstep(45.,58.,distance(p,cameraPosition));
+   if(beyond<=0.)discard;
+  ` +
+      mass +
+      'alpha*=beyond;',
+    soft,
   )
-  return { refine, uniforms, paint, sky, stone, wood, river, water, cloud, flag }
+  return { refine, uniforms, paint, sky, stone, wood, river, water, cloud, bank, flag }
 }

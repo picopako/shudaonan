@@ -3,6 +3,7 @@ import * as T from 'three'
 import { installXR } from './xr/pico.mjs'
 import { surroundings } from './sound.js'
 import { landscape } from './mountains.js'
+import { chooseQuality, governor } from './quality.js'
 import { length, chapters, spokenVerse, numerals, chapter, start } from './poem.js'
 
 const $ = (id) => document.getElementById(id)
@@ -17,6 +18,10 @@ const fmt = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStar
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(67, 1, 0.075, 1750)
 let renderer,
+  quality,
+  watch,
+  drawn = '',
+  previousFrame = 0,
   xr,
   update,
   active = false,
@@ -194,7 +199,7 @@ function notify(text) {
 }
 function resize() {
   if (!renderer || xr?.active || renderer.xr.isPresenting) return
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixels))
   renderer.setSize(innerWidth, innerHeight, false)
   camera.aspect = innerWidth / innerHeight
   camera.fov = camera.aspect < 1 ? 78 : 65
@@ -429,6 +434,18 @@ function loop(now, frame) {
   }
   if (!update.ready(t) && !pending) waitForScene()
   if (!pending) lastFrame = t
+  if (!xr.active) {
+    watch.sample(now - previousFrame, pending || !playing || document.hidden)
+    previousFrame = now
+    // Every motion follows the recital clock, so a paused view is a still.
+    const view = [lastFrame, yaw, pitch, camera.fov, $('view').width, $('view').height, update.version()]
+    const same = view.join() === drawn
+    drawn = view.join()
+    if (same) {
+      showVerse()
+      return
+    }
+  } else drawn = ''
   update.draw(lastFrame, camera, yaw, pitch, xr.active)
   if (!xr.active) ambience.look(camera.quaternion)
   if (playing && !recital.paused) ambience.play(t)
@@ -439,7 +456,18 @@ function loop(now, frame) {
 }
 
 async function setup() {
-  renderer = new T.WebGLRenderer({ canvas: $('view'), antialias: true, alpha: false })
+  renderer = new T.WebGLRenderer({
+    canvas: $('view'),
+    antialias: true,
+    alpha: false,
+    powerPreference: 'high-performance',
+  })
+  quality = chooseQuality(renderer.getContext())
+  const pixels = (limit) => () => {
+    quality.pixels = Math.min(quality.pixels, limit)
+    resize()
+  }
+  watch = governor([pixels(1.25), pixels(1), pixels(0.8)])
   resize()
   const loader = batch()
   let brushReady = false
@@ -469,7 +497,7 @@ async function setup() {
     ]).then(() => {
       brushReady = true
     })
-    const [land] = await Promise.all([landscape(scene, opening, loader), font])
+    const [land] = await Promise.all([landscape(scene, opening, loader, renderer, quality), font])
     update = land
     lastFrame = opening
     $('meter').value = 100
@@ -480,6 +508,7 @@ async function setup() {
   }
   xr = installXR(T, renderer, scene, camera, {
     title: '蜀道难 · 李白',
+    resolution: quality.scale,
     colors: ['#212d29', '#e9b06b', '#fff2d9'],
     hint: '翻掌唤出菜单 · 右捏播放或暂停 · 菜单内切换章节',
     controllerHint: '扳机播放或暂停 · A / X 开关菜单',

@@ -2,6 +2,41 @@ import * as T from 'three'
 
 // Measure complete files and the fraction already received for each open request.
 // Reset the timeout on every chunk so a slow, active transfer can finish.
+// Decode away from the main thread. The browser would otherwise decode a
+// large image a second time while uploading it, in the middle of a frame.
+async function decode(blob) {
+  try {
+    const img = await createImageBitmap(blob, {
+      imageOrientation: 'flipY',
+      premultiplyAlpha: 'none',
+      colorSpaceConversion: 'none',
+    })
+    const map = new T.Texture(img)
+    map.flipY = false
+    map.addEventListener('dispose', () => img.close())
+    return map
+  } catch {
+    const src = URL.createObjectURL(blob)
+    try {
+      const img = new Image()
+      img.src = src
+      await img.decode()
+      return new T.Texture(img)
+    } finally {
+      URL.revokeObjectURL(src)
+    }
+  }
+}
+// Copy a texture to a 2D canvas the right way up, whichever way it was decoded.
+export function drawTexture(ctx, map, w, h) {
+  ctx.save()
+  if (!map.flipY) {
+    ctx.translate(0, h)
+    ctx.scale(1, -1)
+  }
+  ctx.drawImage(map.image, 0, 0, w, h)
+  ctx.restore()
+}
 export function batch() {
   const items = new Map()
   let retry = ''
@@ -12,7 +47,7 @@ export function batch() {
     for (const n of items.values()) done += n
     return { fraction: items.size ? done / items.size : 0, retry }
   }
-  async function load(url, decode) {
+  async function load(url, parse) {
     for (let attempt = 0; attempt < 2; attempt++) {
       const controller = new AbortController()
       controllers.add(controller)
@@ -38,7 +73,7 @@ export function batch() {
           bytes += chunk.value.byteLength
           if (size) items.set(url, Math.min(0.95, bytes / size))
         }
-        const result = await decode(new Blob(chunks, { type: res.headers.get('content-type') || '' }))
+        const result = await parse(new Blob(chunks, { type: res.headers.get('content-type') || '' }))
         if (cancelled) throw new DOMException('跳过本景', 'AbortError')
         items.set(url, 1)
         if (retry === url) retry = ''
@@ -79,17 +114,9 @@ export function batch() {
     },
     loadAsync(url) {
       return load(url, async (blob) => {
-        const src = URL.createObjectURL(blob)
-        try {
-          const img = new Image()
-          img.src = src
-          await img.decode()
-          const map = new T.Texture(img)
-          map.needsUpdate = true
-          return map
-        } finally {
-          URL.revokeObjectURL(src)
-        }
+        const map = await decode(blob)
+        map.needsUpdate = true
+        return map
       })
     },
   }
